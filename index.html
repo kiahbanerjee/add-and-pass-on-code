@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ADD AND PASS ON</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- =========================================================
+       TRACKING BAR — on every screen. script.js updates the text.
+       ========================================================= -->
+  <div id="tracking" class="tracking">TRACKING NO. ———— — NOT YET POSTED</div>
+
+
+  <!-- =========================================================
+       SCREEN 1 — START
+       Start a new chain, or join one with a code.
+       ========================================================= -->
+  <section id="start-screen" class="screen" hidden>
+    <!-- the title stamp (an image). The alt text is what screen
+         readers say, and what shows if the image doesn't load. -->
+    <!-- Rubber-stamp texture, used by style.css (filter: url(#stamp-texture)).
+         It's an invisible SVG that only holds the filter's recipe:
+         1. feMorphology      – thickens the lines a little, like extra ink
+         2. feTurbulence +
+            feDisplacementMap – random noise nudges the edges, so they wobble
+         3. feTurbulence +
+            feColorMatrix     – fine grain turned into small white specks
+         4. feComposite       – lays the specks over the ink only, leaving gaps
+                                where the stamp "didn't print" -->
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+      <filter id="stamp-texture" x="0" y="0" width="100%" height="100%">
+        <feMorphology in="SourceGraphic" operator="dilate" radius="0.25" result="inked"/>
+        <feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="2" seed="7" result="wobble"/>
+        <feDisplacementMap in="inked" in2="wobble" scale="2" xChannelSelector="R" yChannelSelector="G" result="rough"/>
+        <feTurbulence type="fractalNoise" baseFrequency="0.7" numOctaves="1" seed="2" result="grain"/>
+        <feColorMatrix in="grain" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  10 0 0 0 -6.6" result="specks"/>
+        <feComposite in="specks" in2="rough" operator="atop" result="speckled"/>
+        <feComposite in="speckled" in2="rough" operator="in"/>
+      </filter>
+    </svg>
+
+    <h1 class="title-stamp">
+      <img src="CODE.png" alt="ADD AND PASS ON. A game of exquisite corpse. Invite your friends.">
+    </h1>
+
+    <!-- everything else sits below it -->
+    <div class="start-body">
+
+      <button id="new-btn" class="btn btn-big btn-outline">Start a new chain</button>
+
+      <p class="or">OR</p>
+
+      <div class="join-row">
+        <input type="text" id="join-input" class="field" placeholder="ADD-7K2P"
+               autocomplete="off" autocapitalize="characters" spellcheck="false">
+        <button id="join-btn" class="btn">Join with a code</button>
+      </div>
+
+      <!-- error/info messages appear here -->
+      <p id="start-message" class="message" hidden></p>
+    </div>
+  </section>
+
+
+  <!-- =========================================================
+       SCREEN 1b — SET UP A NEW CHAIN
+       Shown after "Start a new chain": pick how many sections.
+       ========================================================= -->
+  <section id="setup-screen" class="screen" hidden>
+    <div class="setup">
+      <label for="count-select" class="setup-question">How many sections in this chain?</label>
+
+      <!-- Drop-down: 2 to 10 sections, 4 picked by default -->
+      <select id="count-select" class="field">
+        <option value="2">2</option>
+        <option value="3">3</option>
+        <option value="4" selected>4</option>
+        <option value="5">5</option>
+        <option value="6">6</option>
+        <option value="7">7</option>
+        <option value="8">8</option>
+        <option value="9">9</option>
+        <option value="10">10</option>
+      </select>
+
+      <button id="create-btn" class="btn btn-big btn-outline">Start</button>
+      <button id="back-btn" class="text-btn">Back</button>
+
+      <p id="setup-message" class="message" hidden></p>
+    </div>
+  </section>
+
+
+  <!-- =========================================================
+       SCREEN 2 — PLAY
+       Toolbar + the postcard you draw on.
+       ========================================================= -->
+  <section id="play-screen" class="screen" hidden>
+
+    <!-- TOOLBAR: one row of plain labels, icons and dots -->
+    <div class="toolbar">
+      <!-- Which tool is active. data-tool is read by script.js -->
+      <div class="tool-group">
+        <span class="group-label">Tool</span>
+        <button class="icon-btn tool-btn is-active" data-tool="draw" aria-label="Draw">
+          <img src="pen.png" alt="">
+        </button>
+        <button class="icon-btn tool-btn" data-tool="type" aria-label="Type">
+          <img src="text.png" alt="">
+        </button>
+        <!-- Upload: a <label> linked to a hidden file input acts as a button -->
+        <label class="icon-btn" for="file-input" aria-label="Upload image" title="Upload image">
+          <img src="upload.png" alt="">
+        </label>
+        <input type="file" id="file-input" accept="image/*" hidden>
+      </div>
+
+      <!-- Brush size (also sets the text size): small → large.
+           Each button has a dot (shown for the pen) and a T (shown for
+           the Type tool). --dot and --t set their sizes in style.css. -->
+      <div class="tool-group">
+        <span class="group-label">Size</span>
+        <button class="dot-btn size-btn" data-size="small" aria-label="Small" style="--dot: 6px; --t: 11px"><span></span><img src="text.png" alt=""></button>
+        <button class="dot-btn size-btn is-active" data-size="medium" aria-label="Medium" style="--dot: 10px; --t: 16px"><span></span><img src="text.png" alt=""></button>
+        <button class="dot-btn size-btn" data-size="large" aria-label="Large" style="--dot: 16px; --t: 22px"><span></span><img src="text.png" alt=""></button>
+      </div>
+
+      <!-- Colour dots are created by script.js from the CSS colours -->
+      <div class="tool-group" id="colour-group">
+        <span class="group-label">Color</span>
+      </div>
+
+      <div class="tool-group">
+        <button class="text-btn" id="undo-btn">Undo</button>
+        <button class="text-btn" id="clear-btn">Clear</button>
+      </div>
+    </div>
+
+    <!-- THE POSTCARD: a plain rectangle with a thick black border -->
+    <div class="postcard" id="postcard">
+      <div class="card-inner">
+
+        <!-- The strip from the previous section (hidden on section 1) -->
+        <div id="strip-wrap" hidden>
+          <canvas id="strip-canvas"></canvas>
+          <div class="fold"><span>FOLD</span></div>
+        </div>
+
+        <!-- The section you are drawing on -->
+        <div class="canvas-wrap" id="canvas-wrap">
+          <span class="stamp-label" id="section-label">SECTION 1/4</span>
+          <canvas id="draw-canvas"></canvas>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- Name + pass on -->
+    <div class="pass-row">
+      <label class="group-label" for="name-input">Sender</label>
+      <input type="text" id="name-input" class="field" placeholder="YOUR NAME" maxlength="40" autocomplete="name">
+      <button id="pass-btn" class="btn btn-big">Pass on &rarr;</button>
+    </div>
+    <p id="play-message" class="message" hidden></p>
+  </section>
+
+
+  <!-- =========================================================
+       SCREEN 3 — IN TRANSIT
+       Shown after passing on, or to anyone who opens the link
+       while the chain isn't finished.
+       ========================================================= -->
+  <section id="transit-screen" class="screen" hidden>
+    <div class="airmail transit-card">
+      <div class="card-inner">
+        <h2 id="transit-heading">Still in transit.</h2>
+        <p id="transit-message" class="instructions"></p>
+
+        <div class="link-row">
+          <input type="text" id="share-link" class="field" readonly>
+          <button id="copy-btn" class="btn">Copy link</button>
+          <button id="share-btn" class="btn" hidden>Share</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+
+  <!-- =========================================================
+       SCREEN 4 — REVEAL
+       All sections stacked; download or play again.
+       ========================================================= -->
+  <section id="reveal-screen" class="screen" hidden>
+    <div class="airmail reveal-card">
+      <!-- script.js fills this with one panel per section -->
+      <div class="card-inner" id="corpse"></div>
+    </div>
+
+    <div class="actions">
+      <button id="download-btn" class="btn btn-big">Download PNG</button>
+      <button id="again-btn" class="btn">Play again</button>
+    </div>
+  </section>
+
+  <!-- type="module" lets script.js import from db.js -->
+  <script type="module" src="script.js"></script>
+</body>
+</html>

@@ -1,0 +1,542 @@
+/* =============================================================
+   ADD AND PASS ON — styles
+   ============================================================= */
+
+
+/* -------------------------------------------------------------
+   1. VISUAL SYSTEM
+   Change your colours and fonts HERE. script.js also reads
+   these values, so the drawing colours update automatically.
+   ------------------------------------------------------------- */
+
+/* Load JMH Typewriter from the .otf files in this folder.
+   Each weight gets the same family name, so CSS picks the
+   right file from font-weight (400 regular, 700 bold).
+   (%20 is how a space is written in a web address.)
+   font-display: block waits for JMH instead of flashing another font first. */
+@font-face { font-family: "JMH Typewriter"; src: url("JMH%20Typewriter.otf")       format("opentype"); font-weight: 400; font-display: block; }
+@font-face { font-family: "JMH Typewriter"; src: url("JMH%20Typewriter-Bold.otf")  format("opentype"); font-weight: 700; font-display: block; }
+
+:root {
+  /* Paper */
+  --paper:  #FFFFFF;   /* the page background */
+  --card:   #FFFFFF;   /* postcard stock — also the canvas background */
+
+  /* Ink + page colours (the interface stays black and white) */
+  --ink:    #000000;   /* black */
+  --white:  #FFFFFF;   /* white */
+
+  /* Extra drawing colours: only used on the canvas.
+     Change the hex codes to swap colours; add or remove
+     names in the PALETTE list in script.js. */
+  --red:    #C8202F;   /* airmail red */
+  --blue:   #1F3D8C;   /* airmail blue */
+  --yellow: #E8B23A;   /* postal yellow */
+  --green:  #3D6B4A;   /* stamp green */
+
+  /* Fonts */
+  --font-large: "JMH Typewriter";   /* headings + big buttons (no fallback: JMH only) */
+  --font-body:  "Helvetica Neue", Helvetica, Arial, sans-serif;      /* everything else */
+  --font-type:  "JMH Typewriter";   /* typed text on the canvas (no fallback: JMH only) */
+}
+
+
+/* -------------------------------------------------------------
+   2. BASICS
+   ------------------------------------------------------------- */
+* { box-sizing: border-box; }
+
+/* Make sure the "hidden" attribute always hides things,
+   even if another rule sets display: flex. */
+[hidden] { display: none !important; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-body);
+}
+
+/* Each screen centres its content in a column */
+.screen {
+  min-height: calc(100vh - 56px);   /* full height minus the tracking bar */
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  padding: 24px;
+}
+
+
+/* -------------------------------------------------------------
+   3. AIRMAIL BORDER
+   Hard-edged diagonal stripes: black, white, black, white.
+   (Colour stops share positions, so there is no blending.)
+   ------------------------------------------------------------- */
+.airmail {
+  padding: 7px;               /* how thick the striped border is */
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--ink)  0   9px,        /* black stripe (0 → 9px) */
+    var(--card) 9px 20px        /* white gap (9px → 20px = 11px wide) */
+  );
+}
+
+/* The plain paper inside the stripes */
+.card-inner {
+  background: var(--card);
+  padding: 16px;
+}
+
+
+/* -------------------------------------------------------------
+   4. BUTTONS
+   Square corners, caps, no shadows. Pressing a button nudges it down slightly.
+   ------------------------------------------------------------- */
+.btn {
+  font-family: var(--font-body);
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ink);
+  background: var(--card);
+  border: 2px solid var(--ink);
+  border-radius: 0;
+  padding: 7px 11px;
+  cursor: pointer;
+  display: inline-block;
+  touch-action: manipulation;   /* phones: no double-tap zoom on buttons */
+}
+.btn:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+.btn:active {
+  transform: translate(1px, 1px);
+}
+/* The currently selected tool / size */
+.btn.is-active {
+  background: var(--ink);
+  color: var(--card);
+}
+/* The big main-action buttons (Start, Pass on, Download) */
+.btn-big {
+  font-family: var(--font-large);
+  font-weight: 700;
+  font-size: 18px;
+  padding: 12px 28px;
+  background: var(--ink);
+  color: var(--card);
+}
+/* White version of the big button (Start a new chain) */
+.btn-big.btn-outline {
+  background: var(--card);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+}
+
+
+/* -------------------------------------------------------------
+   5. START SCREEN
+   ------------------------------------------------------------- */
+/* Lift the start screen's content a little higher than the
+   exact middle: extra space at the bottom pushes it up. */
+#start-screen {
+  padding-bottom: 110px;
+}
+
+/* The title stamp image on the start screen */
+.title-stamp {
+  margin: 0;
+  line-height: 0;              /* no extra space under the image */
+}
+.title-stamp img {
+  width: min(600px, 88vw);     /* bigger than the image's real width (473px), so it may look a little soft */
+  height: auto;
+  filter: url(#stamp-texture); /* rubber-stamp texture, defined in index.html */
+  transform: rotate(-6deg);    /* tilted, like a stamp pressed by hand */
+}
+
+/* Set-up screen: question, drop-down, Start, Back — in a column */
+.setup {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 22px;
+  text-align: center;
+  padding-bottom: 80px;        /* sits a little above the middle */
+}
+.setup-question {
+  font-family: var(--font-large);
+  font-weight: 700;
+  font-size: clamp(22px, 4vw, 34px);
+  text-transform: uppercase;
+}
+/* The drop-down: square, with a hand-made ▾ arrow
+   (appearance: none removes the browser's own rounded style) */
+#count-select {
+  appearance: none;
+  -webkit-appearance: none;
+  border-radius: 0;
+  width: 7em;
+  font-size: 20px;
+  text-align: center;
+  padding-right: 30px;
+  background: var(--white) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M0 0h12L6 8z'/%3E%3C/svg%3E") no-repeat right 12px center;
+  cursor: pointer;
+}
+
+/* Buttons and join box below the title */
+.start-body {
+  width: min(620px, 92vw);
+  text-align: center;
+  /* negative = pulled up, overlapping the stamp. It's 7% of the
+     stamp's width, so the overlap shrinks with the stamp on phones. */
+  margin-top: calc(min(600px, 88vw) * -0.07);
+  position: relative;          /* so it sits on top of the stamp, not under it */
+}
+
+/* Airmail stripes around the edge of the whole window, on
+   every screen. It's an empty frame drawn on top of the page;
+   pointer-events: none lets clicks pass through. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;                    /* top, right, bottom, left all 0 = full window */
+  z-index: 20;
+  pointer-events: none;
+  border: 4px solid transparent;   /* how thick the frame is */
+  border-image: repeating-linear-gradient(
+    -45deg,
+    var(--ink)  0   9px,
+    var(--card) 9px 20px
+  ) 4;                               /* same number as the thickness */
+}
+
+.instructions {
+  margin: 0 auto 28px;
+  max-width: 34em;
+  line-height: 1.5;
+}
+
+
+
+
+/* -------------------------------------------------------------
+   6. PLAY SCREEN
+   ------------------------------------------------------------- */
+.toolbar {
+  width: min(1200px, 100%);     /* 100% = the screen's width minus its padding */
+  display: flex;
+  flex-wrap: wrap;               /* on phones the groups wrap onto more lines */
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px 22px;
+  margin-bottom: 14px;
+}
+.tool-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* "TOOL", "SIZE", "COLOR" and the Undo/Clear/Upload words:
+   light Helvetica capitals, like the mockup */
+.group-label,
+.text-btn {
+  font-family: var(--font-body);
+  font-size: 14px;
+  font-weight: 300;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+.group-label {
+  margin-right: 6px;
+}
+
+/* All toolbar buttons: no box, no background — just the content */
+.text-btn,
+.icon-btn,
+.dot-btn,
+.swatch {
+  background: none;
+  border: none;
+  padding: 4px;
+  cursor: pointer;
+  touch-action: manipulation;    /* phones: no double-tap zoom */
+}
+/* The selected tool (or Undo/Clear/Upload under the pointer) is underlined */
+.text-btn:hover,
+.text-btn.is-active {
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+
+/* Pen and T icons */
+.icon-btn img {
+  display: block;
+  width: 24px;
+  height: 24px;
+}
+.icon-btn {
+  border-bottom: 2px solid transparent;   /* invisible line, shown when active */
+}
+.icon-btn.is-active {
+  border-bottom-color: var(--ink);
+}
+
+/* Size dots: each button holds one black circle, sized by --dot */
+.dot-btn {
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+}
+.dot-btn span {
+  display: block;
+  width: var(--dot);
+  height: var(--dot);
+  border-radius: 50%;
+  background: var(--ink);
+}
+/* The T versions, sized by --t. Hidden unless the Type tool is on. */
+.dot-btn img {
+  display: none;
+  width: var(--t);
+  height: var(--t);
+}
+/* script.js adds .is-typing to the toolbar when the Type tool is
+   picked: then the dots hide and the Ts show. */
+.toolbar.is-typing .dot-btn span { display: none; }
+.toolbar.is-typing .dot-btn img  { display: block; }
+
+/* Colour dots (made in script.js): circles filled with the colour,
+   with a thin outline so the white one is visible */
+.swatch {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1.5px solid var(--ink);
+  border-radius: 50%;
+}
+
+/* The selected size and colour get a thin ring around them */
+.dot-btn.is-active,
+.swatch.is-active {
+  outline: 1.5px solid var(--ink);
+  outline-offset: 3px;
+}
+
+/* The postcard: a plain rectangle with a thick black border.
+   Its width is limited by both the window width and height,
+   so it fits on a laptop screen. */
+.postcard {
+  /* max(320px, …) stops it getting tiny on a phone turned sideways */
+  width: min(760px, 100%, max(300px, calc((100vh - 320px) * 1.45)));
+  border: 3px solid var(--ink);   /* thickness of the frame line */
+  background: var(--card);
+}
+.postcard .card-inner {
+  padding: 0;                    /* the canvas fills the frame right to the border */
+}
+
+/* Folding-away animation, played when "Pass on" is clicked */
+.postcard.folding {
+  transform-origin: top center;
+  animation: fold-away 0.7s ease-in forwards;
+}
+@keyframes fold-away {
+  to { transform: perspective(1400px) rotateX(85deg); opacity: 0; }
+}
+
+/* Both canvases stretch to the card's width; their
+   internal resolution is set in script.js. */
+canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+#draw-canvas {
+  cursor: crosshair;
+  touch-action: none;   /* stops the page scrolling while drawing with touch/pen */
+  user-select: none;              /* phones: no text-selection on long press */
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;    /* iPhone: no "save image" pop-up on long press */
+}
+
+/* Where the drawing canvas sits; labels and text boxes are
+   positioned relative to this box. */
+.canvas-wrap {
+  position: relative;
+}
+
+/* Dashed fold / perforation line */
+.fold {
+  position: relative;
+  z-index: 3;           /* keeps the "FOLD" label above the drawing area below it */
+  margin: 0;            /* runs edge to edge between the strip and the new section */
+  border-top: 2px dashed var(--ink);
+}
+.fold span {
+  position: absolute;
+  right: 16px;
+  top: -9px;
+  padding: 0 6px;
+  background: var(--card);
+  font-size: 11px;
+  letter-spacing: 0.15em;
+}
+
+/* "SECTION 2/4" — sits top-left where a stamp would go */
+.stamp-label {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 2;
+  padding: 5px 8px;
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  pointer-events: none;            /* clicks go through to the canvas */
+}
+
+/* The little text box that appears when you click with the Type tool */
+.text-input {
+  position: absolute;
+  z-index: 3;
+  margin: 0;
+  padding: 0;
+  border: none;
+  outline: 1px dashed var(--ink);
+  background: transparent;
+  font-family: var(--font-type);
+  line-height: 1;
+  min-width: 4em;
+}
+
+
+/* -------------------------------------------------------------
+   7. REVEAL SCREEN
+   ------------------------------------------------------------- */
+.reveal-card {
+  width: min(700px, 94vw);
+}
+
+/* One panel per section */
+.panel {
+  position: relative;
+  transform-origin: top center;
+  /* "both" keeps it folded until its delay is over */
+  animation: unfold 0.8s ease-out both;
+}
+/* Perforation line between sections */
+.panel + .panel {
+  border-top: 2px dashed var(--ink);
+}
+@keyframes unfold {
+  from { transform: perspective(1400px) rotateX(-90deg); opacity: 0; }
+  to   { transform: none; opacity: 1; }
+}
+
+.actions {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+}
+
+
+/* -------------------------------------------------------------
+   8. TRACKING BAR (multiplayer)
+   Black and white, monospaced, like an early parcel-tracking page.
+   ------------------------------------------------------------- */
+.tracking {
+  position: sticky;          /* stays at the top while scrolling */
+  top: 0;
+  z-index: 10;
+  min-height: 56px;
+  padding: 26px 16px 11px;     /* top, sides, bottom: the 26px pushes the text down */
+  background: var(--white);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 13px;
+  font-weight: 300;            /* Helvetica Neue Light */
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-align: center;
+}
+
+
+/* -------------------------------------------------------------
+   9. FORM FIELDS, MESSAGES, TRANSIT SCREEN (multiplayer)
+   ------------------------------------------------------------- */
+/* Text fields: room code, name, share link */
+.field {
+  font-family: var(--font-body);
+  font-size: 16px;            /* 16px+ stops iPhones zooming in on focus */
+  color: var(--ink);
+  background: var(--white);
+  border: 2px solid var(--ink);
+  border-radius: 0;
+  padding: 8px 10px;
+}
+#join-input {
+  width: 9em;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+/* "OR" between "Start a new chain" and the join box */
+.or {
+  margin: 18px 0;
+  font-size: 12px;
+  letter-spacing: 0.15em;
+}
+
+.join-row,
+.pass-row,
+.link-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+}
+
+/* Dashed outline when "Pass on" is clicked without a name */
+.field.needs-name {
+  border-style: dashed;
+  outline: 2px solid var(--ink);
+}
+
+/* Error / info messages */
+.message {
+  margin: 16px 0 0;
+  padding: 8px 12px;
+  border: 2px dashed var(--ink);
+  color: var(--ink);
+  text-align: center;
+  max-width: 34em;
+}
+
+.transit-card {
+  width: min(620px, 92vw);
+}
+.transit-card .card-inner {
+  padding: 36px 28px;
+  text-align: center;
+}
+h2 {
+  font-family: var(--font-large);
+  font-weight: 700;
+  margin: 0 0 12px;
+  font-size: clamp(28px, 5vw, 40px);
+}
+#share-link {
+  flex: 1 1 16em;
+  min-width: 0;
+  font-size: 16px;
+}
