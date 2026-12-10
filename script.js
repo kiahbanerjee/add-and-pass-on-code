@@ -1121,7 +1121,7 @@ async function showReveal(g) {
     { height: fullHeight + 'px',  marginBottom: '0px' },
   ], {
     duration: calm() ? 1 : finished.length * 700,   // 0.7 seconds per section
-    delay: calm() ? 0 : 2000,                        // stays a small rectangle for 2 seconds first
+    delay: calm() ? 0 : 1000,                        // stays a small rectangle for 1 second first
     fill: 'backwards',                               // (short during the wait, too)
     easing: 'linear',
   }).finished.then(() => { card.style.overflow = ''; }).catch(() => {});
