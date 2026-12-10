@@ -18,7 +18,7 @@
    ============================================================= */
 
 // Bring in the database functions from db.js
-import { isConfigured, createGame, openTurn, submitSection, watchGame } from './db.js';
+import { isConfigured, LOCK_MINUTES, createGame, getGame, openTurn, submitSection, watchGame } from './db.js';
 
 
 /* -------------------------------------------------------------
@@ -35,7 +35,7 @@ const TEXT_SIZES  = { small: 32, medium: 56, large: 96 };
 // Space for images in one game (in characters of data URL).
 // A Firestore document can hold about 1 MB, so all the sections
 // together must stay under that. Each section gets an equal share:
-// 4 sections → 225,000 each; 10 sections → 90,000 each.
+// 4 sections → 225,000 each; 20 sections → 45,000 each.
 const IMAGE_BUDGET = 900000;
 
 // Read the colours and font from style.css, so they only
@@ -81,6 +81,9 @@ if (!playerId) {
   localStorage.setItem('addpass-player', playerId);
 }
 
+// Marks a chain you just created (see 10b)
+const createdKey = (code) => 'addpass-created-' + code;
+
 // Remember (on this device) which games you've already added to
 const passedKey = (code) => 'addpass-passed-' + code;
 const hasPassed = (code) => localStorage.getItem(passedKey(code)) !== null;
@@ -93,6 +96,7 @@ const $ = (id) => document.getElementById(id);
 
 const startScreen   = $('start-screen');
 const setupScreen   = $('setup-screen');
+const inviteScreen  = $('invite-screen');
 const playScreen    = $('play-screen');
 const transitScreen = $('transit-screen');
 const revealScreen  = $('reveal-screen');
@@ -104,7 +108,6 @@ const canvasWrap  = $('canvas-wrap');
 const stripWrap   = $('strip-wrap');
 const stripCanvas = $('strip-canvas');
 const stripCtx    = stripCanvas.getContext('2d');
-const postcard    = $('postcard');
 const label       = $('section-label');
 const passBtn     = $('pass-btn');
 const nameInput   = $('name-input');
@@ -123,7 +126,7 @@ stripCanvas.height = Math.round(H * STRIP);
    ------------------------------------------------------------- */
 // Show one screen and hide the others
 function showScreen(screen) {
-  [startScreen, setupScreen, playScreen, transitScreen, revealScreen].forEach((s) => {
+  [startScreen, setupScreen, inviteScreen, playScreen, transitScreen, revealScreen].forEach((s) => {
     s.hidden = (s !== screen);
   });
   window.scrollTo(0, 0);
@@ -491,22 +494,31 @@ async function openGame(code) {
   setTracking(null, 'LOOKING UP…');
 
   try {
-    // If this device already added a section, don't give it another turn
-    const { outcome, game: g } = await openTurn(code, playerId, !hasPassed(code));
+    // Just look at the game first: nothing gets locked yet
+    const g = await getGame(code);
+    const lockedByMe    = g && g.lockedBy === playerId && g.lockedUntil > Date.now();
+    const lockedByOther = g && g.lockedBy !== '' && g.lockedBy !== playerId && g.lockedUntil > Date.now();
 
-    if (outcome === 'missing') {
+    if (!g) {
       gameCode = null;
       setTracking(null, 'NOT FOUND');
       showScreen(startScreen);
-      showMessage('start-message', `No chain found with the code ${code}.`);
+      showMessage('start-message', `No chain found with the code ${code}`);
     }
-    else if (outcome === 'delivered') showReveal(g);
-    else if (outcome === 'turn')      startSection(g);
-    else                              showTransit(g);   // 'busy' or 'waiting'
+    else if (g.status === 'delivered') showReveal(g);      // finished: show it
+    else if (hasPassed(code))          showTransit(g);     // you already added a section
+    else if (lockedByMe)               startSection(g);    // your turn (e.g. you reloaded)
+    else if (lockedByOther)            showTransit(g);     // someone else is drawing
+    else if (sessionStorage.getItem(createdKey(code))) {
+      // you just created this chain: go straight to section 1
+      sessionStorage.removeItem(createdKey(code));
+      takeTurn();
+    }
+    else showInvite(g);                                    // free: invite them in
   } catch (err) {
     console.error(err);
     showScreen(startScreen);
-    showMessage('start-message', 'Couldn’t reach the post office. Check your connection and reload.');
+    showMessage('start-message', 'Couldn’t reach the post office. Check your connection and reload');
   }
 }
 
@@ -526,12 +538,14 @@ $('create-btn').addEventListener('click', async () => {
   $('create-btn').disabled = true;
   try {
     const code = await createGame(count);
-    // Go to this game's address. The page reloads and,
-    // because the section is free, you get the first turn.
+    // Remember (for this tab only) that you made it, so you skip the
+    // invitation. Then go to the game's address: the page reloads and
+    // you get the first turn.
+    sessionStorage.setItem(createdKey(code), '1');
     location.search = '?game=' + code;
   } catch (err) {
     console.error(err);
-    showMessage('setup-message', 'Couldn’t create a chain. Check your connection and try again.');
+    showMessage('setup-message', 'Couldn’t create a chain. Check your connection and try again');
     $('create-btn').disabled = false;
   }
 });
@@ -547,6 +561,36 @@ function joinWithCode() {
 }
 $('join-btn').addEventListener('click', joinWithCode);
 $('join-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') joinWithCode(); });
+
+// --- 10b2. Invitation: nothing is locked until "Start" ----------
+function showInvite(g) {
+  game = g;
+  const n = g.sections.length + 1;
+  const time = LOCK_MINUTES >= 60 ? `${LOCK_MINUTES / 60} hours` : `${LOCK_MINUTES} minutes`;
+  $('invite-message').textContent =
+    `Section ${n} of ${g.totalSections}. When you press Start, it’s yours for ${time}.`;
+  setTracking(g, 'AWAITING NEXT SENDER');
+  showScreen(inviteScreen);
+}
+
+$('take-btn').addEventListener('click', takeTurn);
+
+// Try to lock the section for this person
+async function takeTurn() {
+  $('take-btn').disabled = true;
+  try {
+    const { outcome, game: g } = await openTurn(gameCode, playerId, true);
+    if (outcome === 'turn')           startSection(g);
+    else if (outcome === 'delivered') showReveal(g);
+    else                              showTransit(g);   // someone got there first
+  } catch (err) {
+    console.error(err);
+    showMessage('start-message', 'Couldn’t reach the database. Check your connection and reload');
+    showScreen(startScreen);
+  } finally {
+    $('take-btn').disabled = false;
+  }
+}
 
 // --- 10c. Your turn: get a blank section ready -----------------
 async function startSection(g) {
@@ -570,9 +614,6 @@ async function startSection(g) {
     stripWrap.hidden = false;
   }
 
-  // the last section says "Unfold" instead of "Pass on"
-  const isLast = (current === g.totalSections - 1);
-  passBtn.innerHTML = isLast ? 'Unfold &darr;' : 'Pass on &rarr;';
   showScreen(playScreen);
 }
 
@@ -588,33 +629,29 @@ passBtn.addEventListener('click', async () => {
   if (!name) {
     nameInput.classList.add('needs-name');
     nameInput.focus();
-    showMessage('play-message', 'Sign your name before passing it on.');
+    showMessage('play-message', 'Sign your name before passing it on');
     return;
   }
   nameInput.classList.remove('needs-name');
   showMessage('play-message', '');
 
   render(false);                     // redraw without selection handles
-  const buttonText = passBtn.innerHTML;  // remember "Pass on →" to put back later
-  passBtn.disabled = true;
-  passBtn.textContent = 'Posting…';
+  passBtn.disabled = true;           // greyed out while posting (see style.css)
 
   try {
     const image = compressCanvas(canvas, IMAGE_BUDGET / game.totalSections);
     const g = await submitSection(gameCode, playerId, image, name);
     localStorage.setItem(passedKey(gameCode), String(current + 1));
     justPassed = true;
-    await playFold();
     if (g.status === 'delivered') showReveal(g);
     else showTransit(g);
   } catch (err) {
     console.error(err);
     showMessage('play-message', err.message === 'LOST_LOCK'
       ? 'Your 2 hours ran out and someone else took this section, so it wasn’t sent. Sorry!'
-      : 'Couldn’t post it. Check your connection and try again.');
+      : 'Couldn’t post it. Check your connection and try again');
   } finally {
     passBtn.disabled = false;
-    passBtn.innerHTML = buttonText;
   }
 });
 
@@ -622,7 +659,8 @@ passBtn.addEventListener('click', async () => {
 // image), so it fits in the database. Tries good quality first,
 // then smaller/rougher versions until it's under `maxSize`.
 function compressCanvas(source, maxSize) {
-  const attempts = [[1200, 0.7], [1200, 0.5], [900, 0.5], [600, 0.5], [600, 0.3], [450, 0.3]];
+  // [width in pixels, JPEG quality from 0 to 1] — tried in this order
+  const attempts = [[1200, 0.7], [1200, 0.5], [900, 0.5], [600, 0.5], [600, 0.3], [450, 0.3], [300, 0.3]];
   let dataUrl = '';
   for (const [width, quality] of attempts) {
     const small = document.createElement('canvas');
@@ -633,17 +671,6 @@ function compressCanvas(source, maxSize) {
     if (dataUrl.length <= maxSize) break;
   }
   return dataUrl;
-}
-
-// Play the fold-away animation and wait for it to finish
-function playFold() {
-  return new Promise((resolve) => {
-    postcard.classList.add('folding');
-    postcard.addEventListener('animationend', () => {
-      postcard.classList.remove('folding');
-      resolve();
-    }, { once: true });
-  });
 }
 
 // --- 10e. In transit: waiting for others -----------------------
@@ -670,11 +697,9 @@ function updateTransit(g) {
   game = g;
   const n = Math.min(g.sections.length + 1, g.totalSections);
   const busy = g.lockedBy !== '' && g.lockedUntil > Date.now();
-  let heading = 'Still in transit.';
   let message;
 
   if (justPassed) {
-    heading = 'Passed on.';
     message = 'Send this link to the next person.';
   } else if (hasPassed(gameCode)) {
     message = busy
@@ -683,10 +708,12 @@ function updateTransit(g) {
   } else if (busy) {
     message = `Someone is adding section ${n} right now. Check back after ${clockTime(g.lockedUntil)}, or wait here: this page updates by itself.`;
   } else {
-    message = `Section ${n} is free now. Reload this page to add it.`;
+    message = `Section ${n} is free now. Reload this page to take it.`;
   }
 
-  $('transit-heading').textContent = heading;
+  // just passed on → "Passed on." text; otherwise → the IN TRANSIT stamp
+  $('transit-heading').hidden = !justPassed;
+  $('transit-stamp').hidden = justPassed;
   $('transit-message').textContent = message;
   setTracking(g, busy ? 'WITH A SENDER' : 'AWAITING NEXT SENDER');
 }

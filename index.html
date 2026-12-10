@@ -23,22 +23,37 @@
          readers say, and what shows if the image doesn't load. -->
     <!-- Rubber-stamp texture, used by style.css (filter: url(#stamp-texture)).
          It's an invisible SVG that only holds the filter's recipe:
-         1. feMorphology      – thickens the lines a little, like extra ink
-         2. feTurbulence +
-            feDisplacementMap – random noise nudges the edges, so they wobble
+         1. feMorphology       – thickens the lines (more ink = darker)
+         2. feGaussianBlur +
+            feComponentTransfer – blurs, then sharpens again: the ink spreads
+                                  and the corners round off, like ink bleeding
          3. feTurbulence +
-            feColorMatrix     – fine grain turned into small white specks
-         4. feComposite       – lays the specks over the ink only, leaving gaps
-                                where the stamp "didn't print" -->
+            feDisplacementMap  – random noise nudges the edges, so they wobble
+         4. feGaussianBlur     – a faint grey haze around the lines (more bleed)
+         5. feTurbulence +
+            feColorMatrix      – tiny white specks where the stamp "didn't print"
+         6. feMerge            – haze underneath, speckled ink on top -->
     <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-      <filter id="stamp-texture" x="0" y="0" width="100%" height="100%">
-        <feMorphology in="SourceGraphic" operator="dilate" radius="0.25" result="inked"/>
+      <filter id="stamp-texture" x="-5%" y="-5%" width="110%" height="110%">
+        <feMorphology in="SourceAlpha" operator="dilate" radius="0.15" result="thick"/>
+        <feGaussianBlur in="thick" stdDeviation="0.4" result="soft"/>
+        <feComponentTransfer in="soft" result="bled">
+          <feFuncA type="linear" slope="3" intercept="-0.45"/>
+        </feComponentTransfer>
         <feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="2" seed="7" result="wobble"/>
-        <feDisplacementMap in="inked" in2="wobble" scale="2" xChannelSelector="R" yChannelSelector="G" result="rough"/>
+        <feDisplacementMap in="bled" in2="wobble" scale="2.5" xChannelSelector="R" yChannelSelector="G" result="rough"/>
+        <feGaussianBlur in="rough" stdDeviation="1.2" result="hazeBlur"/>
+        <feComponentTransfer in="hazeBlur" result="haze">
+          <feFuncA type="linear" slope="0.12"/>
+        </feComponentTransfer>
         <feTurbulence type="fractalNoise" baseFrequency="0.7" numOctaves="1" seed="2" result="grain"/>
-        <feColorMatrix in="grain" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  10 0 0 0 -6.6" result="specks"/>
+        <feColorMatrix in="grain" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  10 0 0 0 -7.2" result="specks"/>
         <feComposite in="specks" in2="rough" operator="atop" result="speckled"/>
-        <feComposite in="speckled" in2="rough" operator="in"/>
+        <feComposite in="speckled" in2="rough" operator="in" result="ink"/>
+        <feMerge>
+          <feMergeNode in="haze"/>
+          <feMergeNode in="ink"/>
+        </feMerge>
       </filter>
     </svg>
 
@@ -73,7 +88,7 @@
     <div class="setup">
       <label for="count-select" class="setup-question">How many sections in this chain?</label>
 
-      <!-- Drop-down: 2 to 10 sections, 4 picked by default -->
+      <!-- Drop-down: 2 to 20 sections, 4 picked by default -->
       <select id="count-select" class="field">
         <option value="2">2</option>
         <option value="3">3</option>
@@ -84,12 +99,36 @@
         <option value="8">8</option>
         <option value="9">9</option>
         <option value="10">10</option>
+        <option value="11">11</option>
+        <option value="12">12</option>
+        <option value="13">13</option>
+        <option value="14">14</option>
+        <option value="15">15</option>
+        <option value="16">16</option>
+        <option value="17">17</option>
+        <option value="18">18</option>
+        <option value="19">19</option>
+        <option value="20">20</option>
       </select>
 
       <button id="create-btn" class="btn btn-big btn-outline">Start</button>
       <button id="back-btn" class="text-btn">Back</button>
 
       <p id="setup-message" class="message" hidden></p>
+    </div>
+  </section>
+
+
+  <!-- =========================================================
+       SCREEN 1c — INVITATION
+       Shown when someone opens a link and the section is free.
+       Nothing is locked until they press Start.
+       ========================================================= -->
+  <section id="invite-screen" class="screen" hidden>
+    <div class="setup">
+      <h2 class="setup-question">You’ve been invited to add to a chain</h2>
+      <p id="invite-message" class="instructions"></p>
+      <button id="take-btn" class="btn btn-big btn-outline">Start</button>
     </div>
   </section>
 
@@ -162,7 +201,10 @@
     <div class="pass-row">
       <label class="group-label" for="name-input">Sender</label>
       <input type="text" id="name-input" class="field" placeholder="YOUR NAME" maxlength="40" autocomplete="name">
-      <button id="pass-btn" class="btn btn-big">Pass on &rarr;</button>
+      <!-- The Pass on button is your stamp image (%20 = a space in the file name) -->
+      <button id="pass-btn" class="stamp-btn" aria-label="Pass on">
+        <img src="pass%20on%20stamp.png" alt="">
+      </button>
     </div>
     <p id="play-message" class="message" hidden></p>
   </section>
@@ -174,9 +216,14 @@
        while the chain isn't finished.
        ========================================================= -->
   <section id="transit-screen" class="screen" hidden>
-    <div class="airmail transit-card">
+    <div class="transit-card">
       <div class="card-inner">
-        <h2 id="transit-heading">Still in transit.</h2>
+        <!-- "In transit" stamp image (shown while waiting) -->
+        <h2 id="transit-stamp" class="transit-stamp">
+          <img src="IN%20TRANSIT.png" alt="In transit">
+        </h2>
+        <!-- text heading (shown right after you pass on) -->
+        <h2 id="transit-heading" hidden>Passed on.</h2>
         <p id="transit-message" class="instructions"></p>
 
         <div class="link-row">

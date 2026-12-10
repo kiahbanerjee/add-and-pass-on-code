@@ -188,6 +188,28 @@ body {
   cursor: pointer;
 }
 
+/* The "Pass on" stamp button: just the image, no box */
+.stamp-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.stamp-btn img {
+  display: block;
+  width: 95px;                 /* how big the stamp is */
+  height: auto;
+  transform: rotate(5deg);     /* tilted, like a stamp stuck on by hand */
+}
+.stamp-btn:active {
+  transform: translate(1px, 1px);   /* small nudge when pressed */
+}
+.stamp-btn:disabled {
+  opacity: 0.4;                /* faded while the section is posting */
+  cursor: wait;
+}
+
 /* Buttons and join box below the title */
 .start-body {
   width: min(620px, 92vw);
@@ -343,15 +365,6 @@ body::before {
 }
 .postcard .card-inner {
   padding: 0;                    /* the canvas fills the frame right to the border */
-}
-
-/* Folding-away animation, played when "Pass on" is clicked */
-.postcard.folding {
-  transform-origin: top center;
-  animation: fold-away 0.7s ease-in forwards;
-}
-@keyframes fold-away {
-  to { transform: perspective(1400px) rotateX(85deg); opacity: 0; }
 }
 
 /* Both canvases stretch to the card's width; their
@@ -514,20 +527,40 @@ canvas {
 
 /* Error / info messages */
 .message {
-  margin: 16px 0 0;
-  padding: 8px 12px;
-  border: 2px dashed var(--ink);
+  margin: 16px auto 0;          /* auto on the sides = centred */
+  padding: 0 12px;
+  font-family: var(--font-large);   /* JMH Typewriter (regular weight) */
   color: var(--ink);
   text-align: center;
   max-width: 34em;
 }
 
 .transit-card {
-  width: min(620px, 92vw);
+  width: min(640px, 94vw);
 }
 .transit-card .card-inner {
   padding: 36px 28px;
   text-align: center;
+}
+/* The IN TRANSIT stamp image */
+.transit-stamp {
+  /* negative bottom margin = the text below moves up and overlaps
+     the empty space around the stamp (scales with the image size) */
+  margin: calc(min(600px, 90vw) * -0.17) 0 calc(min(600px, 90vw) * -0.17);
+  /* the top margin cancels the empty space above the stamp in the
+     image file, so the whole group looks centred on the page */
+  line-height: 0;              /* no extra space under the image */
+}
+.transit-stamp img {
+  width: min(600px, 90vw);     /* bigger than the image's real width (473px), so it may look a little soft */
+  height: auto;
+  transform: translateY(-30px);   /* nudges only the image up; the text stays put */
+  filter: url(#stamp-texture);    /* same ink-bleed texture as the title stamp */
+}
+/* keep the message and link on top of the image where they overlap */
+.transit-card .instructions,
+.transit-card .link-row {
+  position: relative;
 }
 h2 {
   font-family: var(--font-large);

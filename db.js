@@ -20,7 +20,7 @@
 // so there's nothing to install.
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import {
-  getFirestore, doc, runTransaction, onSnapshot,
+  getFirestore, doc, getDoc, runTransaction, onSnapshot,
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
 
@@ -49,7 +49,7 @@ export const isConfigured = !firebaseConfig.apiKey.startsWith('PASTE');
 
 const db = isConfigured ? getFirestore(initializeApp(firebaseConfig)) : null;
 
-const LOCK_MINUTES = 120;   // 2 hours to finish a section
+export const LOCK_MINUTES = 120;   // 2 hours to finish a section
 
 // A reference ("address") to one game document
 const gameRef = (code) => doc(db, 'games', code);
@@ -94,6 +94,16 @@ export async function createGame(totalSections) {
     if (created) return code;
   }
   throw new Error('NO_CODE');
+}
+
+
+/* -------------------------------------------------------------
+   3b. LOOK AT A GAME (read only — doesn't lock anything)
+   Returns the game, or null if there's no game with this code.
+   ------------------------------------------------------------- */
+export async function getGame(code) {
+  const snap = await getDoc(gameRef(code));
+  return snap.exists() ? snap.data() : null;
 }
 
 
