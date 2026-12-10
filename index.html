@@ -58,6 +58,23 @@
        Start a new chain, or join one with a code.
        ========================================================= -->
   <section id="start-screen" class="screen" hidden>
+    <!-- Postmarks scattered around the page, just for decoration.
+         Each one is placed by its own rule in style.css (.s51 … .s62). -->
+    <div class="deco-stamps" aria-hidden="true">
+      <img class="deco-stamp s51" src="stamps-51.png" alt="">
+      <img class="deco-stamp s52" src="stamps-52.png" alt="">
+      <img class="deco-stamp s53" src="stamps-53.png" alt="">
+      <img class="deco-stamp s54" src="stamps-54.png" alt="">
+      <img class="deco-stamp s55" src="stamps-55.png" alt="">
+      <img class="deco-stamp s56" src="stamps-56.png" alt="">
+      <img class="deco-stamp s57" src="stamps-57.png" alt="">
+      <img class="deco-stamp s58" src="stamps-58.png" alt="">
+      <img class="deco-stamp s59" src="stamps-59.png" alt="">
+      <img class="deco-stamp s60" src="stamps-60.png" alt="">
+      <img class="deco-stamp s61" src="stamps-61.png" alt="">
+      <img class="deco-stamp s62" src="stamps-62.png" alt="">
+    </div>
+
     <!-- the title stamp (an image). The alt text is what screen
          readers say, and what shows if the image doesn't load. -->
     <h1 class="title-stamp">
@@ -67,15 +84,14 @@
     <!-- everything else sits below it -->
     <div class="start-body">
 
-      <button id="new-btn" class="btn btn-big btn-outline">Start a new chain</button>
+      <button id="new-btn" class="btn btn-bare">Start a new chain</button>
 
       <p class="or">OR</p>
 
       <div class="join-row">
         <input type="text" id="join-input" class="field" aria-label="Chain code"
-               aria-label="Chain code"
                autocomplete="off" autocapitalize="characters" spellcheck="false">
-        <button id="join-btn" class="btn">Join with a code</button>
+        <button id="join-btn" class="btn btn-bare">Join with a code</button>
       </div>
 
       <!-- error/info messages appear here -->
@@ -245,7 +261,7 @@
         </label>
         <label class="addr-field">
           <span class="addr-label">To</span>
-          <input type="text" id="to-input" class="field addr-input" placeholder="the next sender (optional)" maxlength="40" autocomplete="off">
+          <input type="text" id="to-input" class="field addr-input" maxlength="40" autocomplete="off">
         </label>
       </div>
       <!-- The Pass on button is your stamp image (%20 = a space in the file name) -->

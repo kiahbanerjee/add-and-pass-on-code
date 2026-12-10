@@ -1115,10 +1115,14 @@ async function showReveal(g) {
   const startHeight = fullHeight - corpse.offsetHeight + 32;  // just the border and padding
   card.style.overflow = 'hidden';                    // hide what's still below the line
   card.animate([
-    { height: startHeight + 'px' },
-    { height: fullHeight + 'px' },
+    // the bottom margin fills the gap, so the card takes up the same
+    // space the whole time: its top stays put and it only grows down
+    { height: startHeight + 'px', marginBottom: (fullHeight - startHeight) + 'px' },
+    { height: fullHeight + 'px',  marginBottom: '0px' },
   ], {
     duration: calm() ? 1 : finished.length * 700,   // 0.7 seconds per section
+    delay: calm() ? 0 : 2000,                        // stays a small rectangle for 2 seconds first
+    fill: 'backwards',                               // (short during the wait, too)
     easing: 'linear',
   }).finished.then(() => { card.style.overflow = ''; }).catch(() => {});
 }
