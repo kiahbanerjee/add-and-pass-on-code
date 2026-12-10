@@ -703,12 +703,10 @@ function showInvite(g) {
   $('invite-to').textContent = (last && last.to) ? last.to : 'You';
   $('invite-stamp-num').textContent = `${n}/${g.totalSections}`;
 
-  // one postmark for everyone it has passed through, a little scattered
-  $('invite-postmarks').innerHTML = g.sections.map((s, i) =>
-    postmarkSVG(s.name, s.date, false)
-      .replace('class="postmark"',
-        `class="postmark" style="left:${(i * 23) % 70}%; top:${(i * 31) % 40}%; transform: rotate(${(i * 47) % 30 - 15}deg)"`)
-  ).join('');
+  // the round postmark: the last sender's, or an empty circle if nobody has sent it yet
+  $('invite-postmarks').innerHTML = last
+    ? postmarkSVG(last.name, last.date, false)
+    : '<span class="env-circle"></span>';
 
   $('invite-message').textContent =
     `Section ${n} of ${g.totalSections}. Open it and the card is yours for ${time}.`;
@@ -955,8 +953,8 @@ function updateTransit(g) {
     message = `Posted. Send ${nextName} this code or link`;
   } else if (hasPassed(gameCode)) {
     message = busy
-      ? `You’ve added your section. Someone is working on section ${n} right now.`
-      : `You’ve added your section. Section ${n} of ${g.totalSections} is waiting for ${nextName}. Send them this code or link`;
+      ? `Someone is working on section ${n} right now.`
+      : `Section ${n} of ${g.totalSections} is waiting for ${nextName}.\nSend them this code or link`;   // \n = new line
   } else if (busy) {
     message = `Someone is adding section ${n} right now. Check back after ${clockTime(g.lockedUntil)}, or wait here: this page updates by itself.`;
   } else {
@@ -1005,11 +1003,11 @@ function renderLog(g, busy) {
 }
 
 // Copy + share buttons
-// Copy some text, then show "Copied ✓" on the button for 2 seconds
+// Copy some text, then show "Copied" on the button for 2 seconds
 async function copyText(button, text, label) {
   try {
     await navigator.clipboard.writeText(text);
-    button.textContent = 'Copied ✓';
+    button.textContent = 'Copied';
   } catch {
     button.textContent = 'Couldn’t copy';   // e.g. an old browser
   }

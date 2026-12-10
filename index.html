@@ -72,7 +72,7 @@
       <p class="or">OR</p>
 
       <div class="join-row">
-        <input type="text" id="join-input" class="field" placeholder="ADD-7K2P"
+        <input type="text" id="join-input" class="field" aria-label="Chain code"
                aria-label="Chain code"
                autocomplete="off" autocapitalize="characters" spellcheck="false">
         <button id="join-btn" class="btn">Join with a code</button>
@@ -122,7 +122,6 @@
        Nothing is locked until they open the envelope.
        ========================================================= -->
   <section id="invite-screen" class="screen" hidden>
-    <p class="kicker">Something arrived for you</p>
 
     <!-- The envelope. Click it (or the button) to open it. -->
     <button id="envelope-btn" class="envelope envelope-big" aria-label="Open the envelope">
@@ -295,7 +294,7 @@
       <div class="label-body">
         <span class="group-label">Tracking no.</span>
         <!-- The chain's code, shown big -->
-        <p id="share-code" class="share-code">ADD-7K2P</p>
+        <p id="share-code" class="share-code"></p>
         <!-- a barcode drawn from the code (script.js) -->
         <div id="barcode" class="barcode" aria-hidden="true"></div>
 

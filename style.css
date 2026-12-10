@@ -164,12 +164,17 @@ body {
   opacity: 1;                  /* Firefox fades placeholders unless told not to */
 }
 
-/* A clear outline when you move around with the keyboard
+/* A clear outline on buttons when you move around with the keyboard
    (:focus-visible = only when using the keyboard, not after a click) */
-button:focus-visible,
-.field:focus-visible {
+button:focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: 3px;
+}
+/* Text boxes: no rectangle when clicked — the blinking cursor shows
+   where you're typing */
+.field:focus,
+.field:focus-visible {
+  outline: none;
 }
 
 
@@ -723,6 +728,7 @@ canvas {
    ------------------------------------------------------------- */
 .envelope {
   --w: 460px;
+  --bw: 3px;                   /* thickness of the envelope's lines */
   position: relative;
   display: block;
   width: min(var(--w), 86vw);
@@ -735,7 +741,7 @@ canvas {
   text-align: left;
   perspective: 900px;
 }
-.envelope-big { cursor: pointer; transform: rotate(1.5deg); }
+.envelope-big { cursor: pointer; transform: rotate(2deg); }   /* tilted a little to the right */
 .envelope-big:hover .env-flap { transform: rotateX(-14deg); }   /* the flap lifts a little */
 
 .env-back,
@@ -765,24 +771,26 @@ canvas {
   height: 22%;
   border-bottom: 1.5px dashed var(--ink);
 }
-/* The front pocket: an airmail edge, and the two diagonal folds */
+/* The front: a plain white rectangle with a thick black outline */
 .env-front {
-  background:
-    linear-gradient(to top right, transparent calc(50% - 0.6px), var(--faint) 50%, transparent calc(50% + 0.6px)) left bottom / 50% 62% no-repeat,
-    linear-gradient(to top left,  transparent calc(50% - 0.6px), var(--faint) 50%, transparent calc(50% + 0.6px)) right bottom / 50% 62% no-repeat,
-    var(--card);
-  border: 7px solid transparent;
-  border-image: repeating-linear-gradient(-45deg, var(--ink) 0 9px, var(--card) 9px 20px) 7;
+  background: var(--card);
+  border: var(--bw) solid var(--ink);
   z-index: 1;                  /* in front of the card, so the card hides inside */
 }
-/* The flap: a triangle hinged at the top. Open = flipped up. */
+/* The flap: a triangle hinged at the top, its point two-thirds of
+   the way down. Open = flipped up. It sits just inside the outline,
+   so the envelope's top edge stays visible. */
 .env-flap {
+  top: var(--bw);
+  left: var(--bw);
+  right: var(--bw);
   bottom: auto;
-  height: 62%;
-  /* white triangle with its two slanted edges drawn as thin black lines */
+  height: 64%;
+  /* white triangle with its two slanted edges drawn as thick black lines
+     (a tiny SVG drawing: a V from the top corners to the bottom middle.
+     The stroke is 6 wide because the triangle's clip cuts it in half.) */
   background:
-    linear-gradient(to top right, transparent calc(50% - 0.8px), var(--ink) 50%, transparent calc(50% + 0.8px)) left top / 50% 100% no-repeat,
-    linear-gradient(to top left,  transparent calc(50% - 0.8px), var(--ink) 50%, transparent calc(50% + 0.8px)) right top / 50% 100% no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpolyline points='0,0 50,100 100,0' fill='none' stroke='black' stroke-width='6' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E") center / 100% 100% no-repeat,
     var(--card);
   clip-path: polygon(0 0, 100% 0, 50% 100%);
   transform-origin: top center;
@@ -799,21 +807,21 @@ canvas {
   transform: translateY(-62%);
 }
 
-/* FROM / TO written on the front */
+/* FROM / TO written on the front, on two dashed lines */
 .env-address {
   position: absolute;
-  left: 9%;
-  bottom: 12%;
+  left: 7%;
+  bottom: 11%;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  width: 62%;
+  gap: 6px;
+  width: 40%;
 }
 .addr-row {
   display: flex;
   align-items: baseline;
   gap: 10px;
-  border-bottom: 1px dotted var(--ink);
+  border-bottom: 1.5px dashed var(--ink);
   padding-bottom: 3px;
 }
 .addr-row .addr-label { width: 3em; flex: none; }
@@ -824,27 +832,39 @@ canvas {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* Earlier postmarks, stacked over each other on the front */
+/* The round postmark on the lower right: the last sender's, or an
+   empty circle on a brand-new chain */
 .env-postmarks {
   position: absolute;
-  right: 4%;
-  bottom: 7%;
-  width: 34%;
-  height: 34%;
+  left: 60.5%;
+  top: 59%;
+  width: 22%;
+  aspect-ratio: 1;
 }
-.env-postmarks .postmark {
-  position: absolute;
-  width: min(96px, 18vw);
+.env-postmarks .postmark,
+.env-circle {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.env-circle {
+  border: 2px solid var(--ink);
+  border-radius: 50%;
 }
 .env-stamp {
   position: absolute;
   right: 6%;
-  top: 9%;
+  top: 6%;
   z-index: 3;
-  --r: 4deg;
-  width: 56px;
-  height: 70px;
+  --r: 10deg;
+  width: 15%;                  /* a plain tilted stamp, covering the flap line */
+  height: 32%;
   font-size: 16px;
+  background: var(--card);
+  border: 2px solid var(--ink);
+  -webkit-mask: none;          /* no perforated edge, just a clean rectangle */
+          mask: none;
+  box-shadow: none;
 }
 
 /* The envelope that appears when you press PASS ON */
@@ -928,6 +948,7 @@ canvas {
   border-bottom: var(--line) solid var(--ink);
 }
 .label-body .instructions {
+  white-space: pre-line;       /* a \n in the message starts a new line */
   text-align: left;
   margin: 6px 0 4px;
 }
@@ -995,11 +1016,10 @@ canvas {
   font-size: 10px;
   padding-top: 2px;
 }
-.tracking-log .log-who { font-family: var(--font-large); font-size: 14px; }
+.tracking-log .log-who { font-family: var(--font-body); font-size: 13px; }   /* "Posted by …" in Helvetica */
 .tracking-log .log-when { color: var(--muted); font-size: 11px; white-space: nowrap; }
 /* the section waiting for someone: an open dot */
 .tracking-log li.is-next::before { background: var(--card); }
-.tracking-log li.is-next .log-who { font-style: italic; font-family: var(--font-body); font-size: 12px; }
 /* sections nobody has reached yet: faint */
 .tracking-log li.is-later { color: var(--ink); }
 .tracking-log li.is-later::before { background: var(--card); border-color: var(--ink); }
