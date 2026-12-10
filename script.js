@@ -38,17 +38,25 @@ const TEXT_SIZES  = { small: 32, medium: 56, large: 96 };
 // 4 sections → 225,000 each; 20 sections → 45,000 each.
 const IMAGE_BUDGET = 900000;
 
+// Fewest and most sections in a chain (the − / + on the set-up screen)
+const MIN_SECTIONS = 2;
+const MAX_SECTIONS = 20;
+
 // Read the colours and font from style.css, so they only
 // need to be changed in one place.
 const rootStyle = getComputedStyle(document.documentElement);
 const cssVar = (name) => rootStyle.getPropertyValue(name).trim();
 
-// The colour dots in the toolbar, in this order (colours are set in style.css).
+// The ink pads in the tray, in this order (colours are set in style.css).
 // White also works as correction fluid.
 const PALETTE   = ['--ink', '--white', '--red', '--blue', '--yellow', '--green'].map(cssVar);
+const INK_NAMES = ['Black', 'White (correction fluid)', 'Airmail red', 'Airmail blue', 'Postal yellow', 'Stamp green'];
 const CARD      = cssVar('--card');
 const INK       = cssVar('--ink');
 const TEXT_FONT = cssVar('--font-type');
+
+// true if the person has asked their computer for less animation
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 
 /* -------------------------------------------------------------
@@ -72,6 +80,7 @@ let dragOffset = { x: 0, y: 0 };
 
 let stopWatching = null;   // turns off live updates on the transit screen
 let justPassed = false;    // true right after this person clicks "Pass on"
+let sending = false;       // true while the Pass On animation is running
 
 // A random id for this browser, saved so it survives a reload.
 // It's how the lock knows whose turn it is.
@@ -88,6 +97,9 @@ const createdKey = (code) => 'addpass-created-' + code;
 const passedKey = (code) => 'addpass-passed-' + code;
 const hasPassed = (code) => localStorage.getItem(passedKey(code)) !== null;
 
+// Remember your name, so you don't have to sign every card
+const savedName = localStorage.getItem('addpass-name') || '';
+
 
 /* -------------------------------------------------------------
    3. GRAB ELEMENTS FROM THE PAGE
@@ -102,6 +114,7 @@ const transitScreen = $('transit-screen');
 const revealScreen  = $('reveal-screen');
 
 const tracking    = $('tracking');
+const postcard    = $('postcard');
 const canvas      = $('draw-canvas');
 const ctx         = canvas.getContext('2d');
 const canvasWrap  = $('canvas-wrap');
@@ -111,8 +124,11 @@ const stripCtx    = stripCanvas.getContext('2d');
 const label       = $('section-label');
 const passBtn     = $('pass-btn');
 const nameInput   = $('name-input');
+const toInput     = $('to-input');
 const fileInput   = $('file-input');
 const corpse      = $('corpse');
+
+nameInput.value = savedName;
 
 // Set the canvases' internal resolution (CSS controls display size)
 canvas.width = W;
@@ -158,6 +174,8 @@ function setTracking(g, note) {
 
 // "14:32"
 const clockTime = (ms) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+// "DEC 9"
+const shortDate = (d) => new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }).toUpperCase();
 
 // The link for this game, e.g. https://you.github.io/add-and-pass-on/?game=ADD-7K2P
 const shareLink = () => location.origin + location.pathname + '?game=' + gameCode;
@@ -170,6 +188,66 @@ function loadImage(src) {
     img.onerror = reject;
     img.src = src;
   });
+}
+
+// Wait a number of milliseconds (used to pace the animations)
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, calm() ? 0 : ms));
+
+// Names and other typed text are put into SVG markup below, so any
+// < > & " characters are turned into safe codes first.
+const escapeText = (s) => String(s).replace(/[&<>"']/g, (c) =>
+  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+
+/* -------------------------------------------------------------
+   4b. POSTMARKS + BARCODES
+   Little drawings made from text, used on several screens.
+   ------------------------------------------------------------- */
+// A round postmark: a double circle with words around the top and
+// bottom, a name in the middle, and wavy cancellation lines.
+// `wavy` = false leaves the lines off (for small spaces).
+let postmarkCount = 0;   // each SVG needs its own id for its text path
+function postmarkSVG(name, date, wavy = true) {
+  const id = 'pm' + (postmarkCount++);
+  const who = escapeText(String(name || '').toUpperCase().slice(0, 12));
+  const when = escapeText(date ? shortDate(date) : '');
+  const width = wavy ? 220 : 100;
+  const waves = wavy
+    ? [34, 46, 58, 70].map((y) =>
+        `<path d="M98 ${y} q12 -7 24 0 t24 0 t24 0 t24 0 t24 0" fill="none" stroke="#000" stroke-width="2.2"/>`).join('')
+    : '';
+  return `<svg class="postmark" viewBox="0 0 ${width} 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <defs><path id="${id}" d="M14 50 a36 36 0 1 1 72 0 a36 36 0 1 1 -72 0"/></defs>
+    <circle cx="50" cy="50" r="46" fill="none" stroke="#000" stroke-width="2.4"/>
+    <circle cx="50" cy="50" r="34" fill="none" stroke="#000" stroke-width="1.2"/>
+    <text font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="8.5" font-weight="700" letter-spacing="1.6">
+      <textPath href="#${id}" startOffset="2%">ADD AND PASS ON · ${when} ·</textPath>
+    </text>
+    <text x="50" y="54" text-anchor="middle" font-family="JMH Typewriter" font-weight="700" font-size="${who.length > 8 ? 9 : 12}">${who}</text>
+    ${waves}
+  </svg>`;
+}
+
+// A barcode made from the chain's code. Each letter becomes nine
+// thin or thick bars, worked out from the letter itself, so every
+// code has its own pattern. (It's decorative: scanners won't read it.)
+function barcodeBars(code) {
+  const bars = [];       // [x, width] of each black bar
+  let x = 0;
+  const add = (w, black) => { if (black) bars.push([x, w]); x += w; };
+  add(1, true); add(1, false); add(1, true); add(2, false);   // start guard
+  for (const ch of code) {
+    const n = ch.charCodeAt(0) * 7 + 11;
+    for (let i = 0; i < 9; i++) add((n >> i) & 1 ? 3 : 1, i % 2 === 0);
+    add(1, false);
+  }
+  add(1, true); add(1, false); add(1, true);                  // end guard
+  return { bars, total: x };
+}
+function barcodeSVG(code) {
+  const { bars, total } = barcodeBars(code);
+  const rects = bars.map(([x, w]) => `<rect x="${x}" y="0" width="${w}" height="40"/>`).join('');
+  return `<svg viewBox="0 0 ${total} 40" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">${rects}</svg>`;
 }
 
 
@@ -229,13 +307,30 @@ function drawItem(c, item) {
   }
 }
 
+// How far the postcard is turned, in degrees (from --tilt in style.css)
+function cardTilt() {
+  return parseFloat(getComputedStyle(postcard).getPropertyValue('--tilt')) || 0;
+}
+
 // Convert a mouse/finger position on screen into canvas pixels.
-// (The canvas is displayed smaller than 1200 × 800, so we scale.)
+// The card is tilted, so the position is first turned back by the
+// same angle around the canvas's centre, then scaled from the size
+// it's shown at to its real 1200 × 800.
 function toCanvasPoint(e) {
-  const r = canvas.getBoundingClientRect();
+  const r = canvas.getBoundingClientRect();        // the tilted canvas's outer box
+  const cx = r.left + r.width / 2;                 // its centre doesn't move when tilted
+  const cy = r.top + r.height / 2;
+  const a = cardTilt() * Math.PI / 180;
+  const dx = e.clientX - cx;
+  const dy = e.clientY - cy;
+  // undo the rotation
+  const ux =  dx * Math.cos(a) + dy * Math.sin(a);
+  const uy = -dx * Math.sin(a) + dy * Math.cos(a);
+  const shownW = canvas.offsetWidth;               // size on screen, before tilting
+  const shownH = canvas.offsetHeight;
   return {
-    x: (e.clientX - r.left) * (W / r.width),
-    y: (e.clientY - r.top) * (H / r.height),
+    x: (ux + shownW / 2) * (W / shownW),
+    y: (uy + shownH / 2) * (H / shownH),
   };
 }
 
@@ -243,7 +338,7 @@ function toCanvasPoint(e) {
 // small (on a phone), so it's always big enough for a finger:
 // at least ~24px on screen.
 function handleSize() {
-  const shown = canvas.getBoundingClientRect().width || W;
+  const shown = canvas.offsetWidth || W;
   return Math.max(24, 24 * W / shown);
 }
 
@@ -255,6 +350,7 @@ function handleSize() {
    touch-action: none so the page doesn't scroll while drawing.)
    ------------------------------------------------------------- */
 canvas.addEventListener('pointerdown', (e) => {
+  if (sending) return;
   const p = toCanvasPoint(e);
 
   if (tool === 'draw') {
@@ -283,7 +379,7 @@ canvas.addEventListener('pointerdown', (e) => {
 // The Type tool uses "click" rather than "pointerdown": phones
 // only open the keyboard when a text box is focused during a click.
 canvas.addEventListener('click', (e) => {
-  if (tool === 'type') openTextBox(toCanvasPoint(e));
+  if (tool === 'type' && !sending) openTextBox(toCanvasPoint(e));
 });
 
 canvas.addEventListener('pointermove', (e) => {
@@ -342,14 +438,17 @@ function isOnHandle(p, img) {
    7. TYPE TOOL
    Click the canvas: a small text box appears there.
    Enter (or clicking away) places the text. Escape cancels.
+   (The text box sits inside the tilted card, so it tilts with it
+   and lines up with where the text will be drawn.)
    ------------------------------------------------------------- */
 function openTextBox(p) {
   // how much smaller the canvas is shown on screen than its real size
-  const scale = canvas.getBoundingClientRect().width / W;
+  const scale = canvas.offsetWidth / W;
 
   const input = document.createElement('input');
   input.type = 'text';
   input.className = 'text-input';
+  input.setAttribute('aria-label', 'Type on the card');
   input.style.left = (p.x * scale) + 'px';
   input.style.top = (p.y * scale) + 'px';
   input.style.fontSize = (TEXT_SIZES[size] * scale) + 'px';
@@ -380,7 +479,7 @@ function openTextBox(p) {
 
 
 /* -------------------------------------------------------------
-   8. IMAGE UPLOAD
+   8. IMAGE UPLOAD ("Paste")
    ------------------------------------------------------------- */
 fileInput.addEventListener('change', () => {
   const file = fileInput.files[0];
@@ -409,7 +508,7 @@ fileInput.addEventListener('change', () => {
 
 
 /* -------------------------------------------------------------
-   9. TOOLBAR
+   9. THE TOOL TRAY
    ------------------------------------------------------------- */
 function setTool(name) {
   tool = name;
@@ -434,18 +533,23 @@ document.querySelectorAll('.size-btn').forEach((btn) => {
   });
 });
 
-// Build one swatch button per palette colour
+// Build one ink pad per palette colour: a little tin (the button)
+// with the colour inside it (the <i>)
 const colourGroup = $('colour-group');
 PALETTE.forEach((c, i) => {
-  const sw = document.createElement('button');
-  sw.className = 'swatch' + (i === 0 ? ' is-active' : '');
-  sw.style.background = c;
-  sw.setAttribute('aria-label', 'Colour ' + c);
-  sw.addEventListener('click', () => {
+  const pad = document.createElement('button');
+  pad.className = 'swatch' + (i === 0 ? ' is-active' : '');
+  if (c.toUpperCase() === '#FFFFFF') pad.classList.add('is-white');   // needs an edge to be visible
+  pad.setAttribute('aria-label', INK_NAMES[i] + ' ink');
+  pad.title = INK_NAMES[i];
+  const inkInside = document.createElement('i');
+  inkInside.style.setProperty('--c', c);
+  pad.appendChild(inkInside);
+  pad.addEventListener('click', () => {
     colour = c;
-    colourGroup.querySelectorAll('.swatch').forEach((s) => s.classList.toggle('is-active', s === sw));
+    colourGroup.querySelectorAll('.swatch').forEach((s) => s.classList.toggle('is-active', s === pad));
   });
-  colourGroup.appendChild(sw);
+  colourGroup.appendChild(pad);
 });
 
 $('undo-btn').addEventListener('click', () => {
@@ -503,7 +607,7 @@ async function openGame(code) {
       gameCode = null;
       setTracking(null, 'NOT FOUND');
       showScreen(startScreen);
-      showMessage('start-message', `No chain found with the code ${code}`);
+      showMessage('start-message', `Return to sender: no chain found with the code ${code}`);
     }
     else if (g.status === 'delivered') showReveal(g);      // finished: show it
     else if (hasPassed(code))          showTransit(g);     // you already added a section
@@ -526,11 +630,36 @@ async function openGame(code) {
 // "Start a new chain" → the set-up screen
 $('new-btn').addEventListener('click', () => {
   if (!isConfigured) return;
+  setCount(Number($('count-select').value));
   showScreen(setupScreen);
 });
 
 // "Back" → the start screen
 $('back-btn').addEventListener('click', () => showScreen(startScreen));
+
+// The − / + stepper: changes the number and draws one stamp per section
+function setCount(n) {
+  n = Math.max(MIN_SECTIONS, Math.min(MAX_SECTIONS, n));
+  $('count-select').value = n;
+  $('count-output').textContent = n;
+  $('count-minus').disabled = (n === MIN_SECTIONS);
+  $('count-plus').disabled = (n === MAX_SECTIONS);
+
+  const row = $('count-stamps');
+  // add or remove stamps so there is exactly one per section
+  while (row.children.length < n) {
+    const i = row.children.length;
+    const s = document.createElement('span');
+    s.className = 'mini-stamp';
+    s.textContent = i + 1;
+    s.style.setProperty('--r', ((i * 37) % 9 - 4) + 'deg');   // each one a little crooked
+    row.appendChild(s);
+  }
+  while (row.children.length > n) row.lastElementChild.remove();
+}
+$('count-minus').addEventListener('click', () => setCount(Number($('count-select').value) - 1));
+$('count-plus').addEventListener('click', () => setCount(Number($('count-select').value) + 1));
+setCount(2);   // the number shown when the page opens
 
 // "Start" on the set-up screen → create the game
 $('create-btn').addEventListener('click', async () => {
@@ -545,7 +674,7 @@ $('create-btn').addEventListener('click', async () => {
     location.search = '?game=' + code;
   } catch (err) {
     console.error(err);
-    showMessage('setup-message', 'Couldn’t create a chain. Check your connection and try again');
+    showMessage('setup-message', 'Couldn’t reach the post office. Check your connection and try again');
     $('create-btn').disabled = false;
   }
 });
@@ -562,18 +691,45 @@ function joinWithCode() {
 $('join-btn').addEventListener('click', joinWithCode);
 $('join-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') joinWithCode(); });
 
-// --- 10b2. Invitation: nothing is locked until "Start" ----------
+// --- 10b2. Invitation: a sealed envelope ----------------------
+// Nothing is locked until they open it.
 function showInvite(g) {
   game = g;
   const n = g.sections.length + 1;
+  const last = g.sections[g.sections.length - 1];      // who sent it (none on section 1)
   const time = LOCK_MINUTES >= 60 ? `${LOCK_MINUTES / 60} hours` : `${LOCK_MINUTES} minutes`;
+
+  $('invite-from').textContent = last ? last.name : 'The chain';
+  $('invite-to').textContent = (last && last.to) ? last.to : 'You';
+  $('invite-stamp-num').textContent = `${n}/${g.totalSections}`;
+
+  // one postmark for everyone it has passed through, a little scattered
+  $('invite-postmarks').innerHTML = g.sections.map((s, i) =>
+    postmarkSVG(s.name, s.date, false)
+      .replace('class="postmark"',
+        `class="postmark" style="left:${(i * 23) % 70}%; top:${(i * 31) % 40}%; transform: rotate(${(i * 47) % 30 - 15}deg)"`)
+  ).join('');
+
   $('invite-message').textContent =
-    `Section ${n} of ${g.totalSections}. When you press Start, it’s yours for ${time}.`;
+    `Section ${n} of ${g.totalSections}. Open it and the card is yours for ${time}.`;
   setTracking(g, 'AWAITING NEXT SENDER');
+  $('envelope-btn').classList.remove('is-open');
   showScreen(inviteScreen);
 }
 
-$('take-btn').addEventListener('click', takeTurn);
+// Open the envelope (the envelope itself or the button), then take the turn
+let opening = false;
+async function openEnvelope() {
+  if (opening) return;
+  opening = true;
+  $('take-btn').disabled = true;
+  $('envelope-btn').classList.add('is-open');   // flap opens, card slides up (style.css)
+  await wait(1150);
+  await takeTurn();
+  opening = false;
+}
+$('take-btn').addEventListener('click', openEnvelope);
+$('envelope-btn').addEventListener('click', openEnvelope);
 
 // Try to lock the section for this person
 async function takeTurn() {
@@ -585,7 +741,7 @@ async function takeTurn() {
     else                              showTransit(g);   // someone got there first
   } catch (err) {
     console.error(err);
-    showMessage('start-message', 'Couldn’t reach the database. Check your connection and reload');
+    showMessage('start-message', 'Couldn’t reach the post office. Check your connection and reload');
     showScreen(startScreen);
   } finally {
     $('take-btn').disabled = false;
@@ -599,7 +755,10 @@ async function startSection(g) {
   items = [];
   selected = null;
   setTool('draw');
-  label.textContent = `SECTION ${current + 1}/${g.totalSections}`;
+  label.textContent = `${current + 1}/${g.totalSections}`;
+  $('postmark-slot').innerHTML = '';                 // a fresh, uncancelled stamp
+  postcard.getAnimations().forEach((a) => a.cancel());
+  toInput.value = '';
   setTracking(g, 'IN YOUR HANDS UNTIL ' + clockTime(g.lockedUntil));
 
   if (current === 0) {
@@ -617,43 +776,133 @@ async function startSection(g) {
   showScreen(playScreen);
 }
 
-// --- 10d. Pass on: save the section online --------------------
+// --- 10d. Pass on: stamp it, fold it, seal it, send it ---------
 passBtn.addEventListener('click', async () => {
+  if (sending) return;
+
   // place any text that's still being typed
   if (document.activeElement && document.activeElement.classList.contains('text-input')) {
     document.activeElement.blur();
   }
 
-  // a name is needed before passing on
+  // the FROM line is needed before passing on
   const name = nameInput.value.trim();
+  const to = toInput.value.trim();
   if (!name) {
     nameInput.classList.add('needs-name');
     nameInput.focus();
-    showMessage('play-message', 'Sign your name before passing it on');
+    showMessage('play-message', 'Postage due: sign the FROM line before sending');
     return;
   }
   nameInput.classList.remove('needs-name');
   showMessage('play-message', '');
+  localStorage.setItem('addpass-name', name);
 
   render(false);                     // redraw without selection handles
   passBtn.disabled = true;           // greyed out while posting (see style.css)
+  sending = true;
+
+  // Save it online AND play the animation at the same time;
+  // move on once both are done.
+  const image = compressCanvas(canvas, IMAGE_BUDGET / game.totalSections);
+  const posting = postSection(image, name, to);
+  const ritual = sendRitual(name, to);
 
   try {
-    const image = compressCanvas(canvas, IMAGE_BUDGET / game.totalSections);
-    const g = await submitSection(gameCode, playerId, image, name);
+    const [g] = await Promise.all([posting, ritual]);
     localStorage.setItem(passedKey(gameCode), String(current + 1));
     justPassed = true;
     if (g.status === 'delivered') showReveal(g);
     else showTransit(g);
   } catch (err) {
     console.error(err);
+    await ritual.catch(() => {});
     showMessage('play-message', err.message === 'LOST_LOCK'
-      ? 'Your 2 hours ran out and someone else took this section, so it wasn’t sent. Sorry!'
-      : 'Couldn’t post it. Check your connection and try again');
+      ? 'Return to sender: your 2 hours ran out and someone else took this card, so it wasn’t sent. Sorry!'
+      : 'Couldn’t reach the post office, so it wasn’t sent. Check your connection and try again');
   } finally {
+    resetSendLayer();
     passBtn.disabled = false;
+    sending = false;
   }
 });
+
+// Send the section. If the database won't take the optional TO
+// name (older security rules), send it again without it.
+async function postSection(image, name, to) {
+  try {
+    return await submitSection(gameCode, playerId, image, name, to);
+  } catch (err) {
+    if (to && err.code === 'permission-denied') {
+      return submitSection(gameCode, playerId, image, name, '');
+    }
+    throw err;
+  }
+}
+
+// The Pass On animation, step by step (about 3 seconds).
+// The card is moved with the Web Animations API (element.animate),
+// so it can be put back exactly as it was afterwards.
+async function sendRitual(name, to) {
+  const tilt = `rotate(${cardTilt()}deg)`;
+  const opts = (ms) => ({ duration: calm() ? 1 : ms, easing: 'cubic-bezier(0.4, 0, 0.2, 1)', fill: 'forwards' });
+
+  // 1. the postmark lands on the stamp, and the card jolts
+  $('postmark-slot').innerHTML = postmarkSVG(name, new Date());
+  await wait(220);
+  postcard.animate([
+    { transform: tilt },
+    { transform: tilt + ' translate(3px, 2px)' },
+    { transform: tilt + ' translate(-2px, 0)' },
+    { transform: tilt },
+  ], { duration: calm() ? 1 : 180 });
+  await wait(600);
+
+  // 2. the card folds down until only the bottom strip shows —
+  //    the part the next person will see
+  await postcard.animate([
+    { transform: tilt, clipPath: 'inset(0 0 0 0)' },
+    { transform: tilt, clipPath: 'inset(84% 0 0 0)' },
+  ], opts(650)).finished;
+
+  // 3. an envelope rises from the bottom of the screen
+  $('send-from').textContent = name;
+  $('send-to').textContent = to || 'The next sender';
+  $('send-postmark').innerHTML = '';
+  const layer = $('send-layer');
+  const env = $('send-envelope');
+  env.classList.remove('is-closed');
+  layer.hidden = false;
+  await env.animate([
+    { transform: 'translateY(120%)' },
+    { transform: 'translateY(0)' },
+  ], opts(500)).finished;
+
+  // 4. the folded card drops into it
+  await postcard.animate([
+    { transform: tilt, clipPath: 'inset(84% 0 0 0)', opacity: 1 },
+    { transform: tilt + ' translateY(45vh) scale(0.7)', clipPath: 'inset(84% 0 0 0)', opacity: 0 },
+  ], opts(550)).finished;
+
+  // 5. the flap closes and the envelope gets its postmark
+  env.classList.add('is-closed');
+  await wait(450);
+  $('send-postmark').innerHTML = postmarkSVG(name, new Date());
+  await wait(450);
+
+  // 6. off it goes
+  await env.animate([
+    { transform: 'translateY(0) rotate(0deg)' },
+    { transform: 'translate(120vw, -8vh) rotate(9deg)' },
+  ], { ...opts(650), easing: 'cubic-bezier(0.5, 0, 0.75, 0)' }).finished;
+}
+
+// Put the card and the envelope back the way they were
+function resetSendLayer() {
+  $('send-layer').hidden = true;
+  $('send-envelope').getAnimations().forEach((a) => a.cancel());
+  postcard.getAnimations().forEach((a) => a.cancel());
+}
 
 // Shrink the canvas into a small JPEG data URL (text that IS the
 // image), so it fits in the database. Tries good quality first,
@@ -673,9 +922,10 @@ function compressCanvas(source, maxSize) {
   return dataUrl;
 }
 
-// --- 10e. In transit: waiting for others -----------------------
+// --- 10e. In transit: the shipping label ----------------------
 function showTransit(g) {
   $('share-code').textContent = gameCode;
+  $('barcode').innerHTML = barcodeSVG(gameCode);
   updateTransit(g);
   showScreen(transitScreen);
 
@@ -697,14 +947,16 @@ function updateTransit(g) {
   game = g;
   const n = Math.min(g.sections.length + 1, g.totalSections);
   const busy = g.lockedBy !== '' && g.lockedUntil > Date.now();
+  const last = g.sections[g.sections.length - 1];
+  const nextName = (last && last.to) ? last.to : 'the next person';
   let message;
 
   if (justPassed) {
-    message = 'Send the next person this code or link'
+    message = `Posted. Send ${nextName} this code or link`;
   } else if (hasPassed(gameCode)) {
     message = busy
       ? `You’ve added your section. Someone is working on section ${n} right now.`
-      : `You’ve added your section. Section ${n} of ${g.totalSections} is waiting for its next sender. Send them this code or link`;
+      : `You’ve added your section. Section ${n} of ${g.totalSections} is waiting for ${nextName}. Send them this code or link`;
   } else if (busy) {
     message = `Someone is adding section ${n} right now. Check back after ${clockTime(g.lockedUntil)}, or wait here: this page updates by itself.`;
   } else {
@@ -717,7 +969,39 @@ function updateTransit(g) {
   stampImg.src = justPassed ? 'PASSED%20ON.png' : 'IN%20TRANSIT.png';
   stampImg.alt = justPassed ? 'Passed on' : 'In transit';
   $('transit-message').textContent = message;
+  renderLog(g, busy);
   setTracking(g, busy ? 'WITH A SENDER' : 'AWAITING NEXT SENDER');
+}
+
+// The tracking history: one line per section.
+// Done (filled dot) → next (open dot) → not reached yet (faint)
+function renderLog(g, busy) {
+  const log = $('tracking-log');
+  log.innerHTML = '';
+  for (let i = 0; i < g.totalSections; i++) {
+    const s = g.sections[i];
+    const li = document.createElement('li');
+    const step = document.createElement('span');
+    const who = document.createElement('span');
+    const when = document.createElement('span');
+    step.className = 'log-step';
+    who.className = 'log-who';
+    when.className = 'log-when';
+    step.textContent = `Section ${i + 1}`;
+
+    if (s) {
+      who.textContent = 'Posted by ' + s.name + (s.to ? ' → to ' + s.to : '');
+      when.textContent = s.date ? `${shortDate(s.date)} · ${clockTime(s.date)}` : '';
+    } else if (i === g.sections.length) {
+      li.className = 'is-next';
+      who.textContent = busy ? 'With a sender now' : 'Awaiting next sender';
+    } else {
+      li.className = 'is-later';
+      who.textContent = '—';
+    }
+    li.append(step, who, when);
+    log.appendChild(li);
+  }
 }
 
 // Copy + share buttons
@@ -733,16 +1017,6 @@ async function copyText(button, text, label) {
 }
 $('copy-code-btn').addEventListener('click', () => copyText($('copy-code-btn'), gameCode, 'Copy code'));
 $('copy-btn').addEventListener('click', () => copyText($('copy-btn'), shareLink(), 'Copy link'));
-
-// The Share button only appears on devices that support sharing (mostly phones)
-if (navigator.share) $('share-btn').hidden = false;
-$('share-btn').addEventListener('click', () => {
-  navigator.share({
-    title: 'ADD AND PASS ON',
-    text: 'Your turn: add to the postcard and pass it on.',
-    url: shareLink(),
-  }).catch(() => { /* the person closed the share sheet: nothing to do */ });
-});
 
 // --- 10f. Delivered: stack all the sections and unfold them ---
 async function showReveal(g) {
@@ -772,6 +1046,8 @@ async function showReveal(g) {
 
     panel.appendChild(tag);
     panel.appendChild(sectionCanvas);
+    // their postmark, pressed over the fold
+    panel.insertAdjacentHTML('beforeend', postmarkSVG(g.sections[i].name, g.sections[i].date, false));
     corpse.appendChild(panel);
   });
 
@@ -783,11 +1059,16 @@ async function showReveal(g) {
    11. DOWNLOAD + PLAY AGAIN
    ------------------------------------------------------------- */
 $('download-btn').addEventListener('click', () => {
-  // one tall canvas, with all sections stacked top to bottom
+  // one tall canvas: all sections stacked top to bottom, then a
+  // shipping label at the bottom with the code, a barcode and
+  // everyone who sent it
+  const LABEL = 260;
   const out = document.createElement('canvas');
   out.width = W;
-  out.height = H * finished.length;
+  out.height = H * finished.length + LABEL;
   const o = out.getContext('2d');
+  o.fillStyle = CARD;
+  o.fillRect(0, 0, out.width, out.height);
 
   finished.forEach((c, i) => o.drawImage(c, 0, i * H));
 
@@ -795,12 +1076,28 @@ $('download-btn').addEventListener('click', () => {
   o.strokeStyle = INK;
   o.lineWidth = 3;
   o.setLineDash([18, 12]);
-  for (let i = 1; i < finished.length; i++) {
+  for (let i = 1; i <= finished.length; i++) {
     o.beginPath();
     o.moveTo(0, i * H);
     o.lineTo(W, i * H);
     o.stroke();
   }
+  o.setLineDash([]);
+
+  // the label
+  const top = H * finished.length;
+  o.fillStyle = INK;
+  o.font = 'bold 22px Helvetica, Arial, sans-serif';
+  o.fillText('ADD AND PASS ON · DELIVERED', 60, top + 60);
+  o.font = `bold 72px ${TEXT_FONT}`;
+  o.fillText(gameCode || '', 60, top + 140);
+  o.font = `28px ${TEXT_FONT}`;
+  const senders = (game ? game.sections : []).map((s) => s.name).join(' → ');
+  o.fillText(senders.slice(0, 70), 60, top + 200);
+  // barcode on the right
+  const { bars, total } = barcodeBars(gameCode || '');
+  const bw = 440 / total;
+  bars.forEach(([x, w]) => o.fillRect(W - 500 + x * bw, top + 70, w * bw, 120));
 
   // turn the canvas into a PNG file and "click" a download link
   out.toBlob((blob) => {

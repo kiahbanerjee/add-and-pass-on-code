@@ -142,7 +142,9 @@ export async function openTurn(code, playerId, mayTakeTurn) {
 /* -------------------------------------------------------------
    5. SUBMIT A SECTION → returns the updated game
    ------------------------------------------------------------- */
-export async function submitSection(code, playerId, image, name) {
+// `to` is the optional name on the TO line (who it's meant for next).
+// It's only saved when it isn't empty.
+export async function submitSection(code, playerId, image, name, to = '') {
   return runTransaction(db, async (t) => {
     const snap = await t.get(gameRef(code));
     const game = snap.data();
@@ -152,7 +154,9 @@ export async function submitSection(code, playerId, image, name) {
     if (game.lockedBy !== playerId) throw new Error('LOST_LOCK');
 
     const n = game.sections.length + 1;
-    const sections = [...game.sections, { n, image, name, date: new Date().toISOString() }];
+    const section = { n, image, name, date: new Date().toISOString() };
+    if (to) section.to = to;
+    const sections = [...game.sections, section];
     const status = (n === game.totalSections) ? 'delivered' : 'in-transit';
 
     // add the section and unlock the game for the next person
