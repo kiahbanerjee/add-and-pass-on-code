@@ -108,7 +108,7 @@
       <p class="hint">Between 2 and 20 senders. Each one sees only the bottom edge of the card before theirs.</p>
       -->
 
-      <button id="create-btn" class="btn btn-big btn-outline">Start</button>
+      <button id="create-btn" class="stamp-btn start-stamp" aria-label="Start"><img src="start%20button.png" alt=""></button>
       <button id="back-btn" class="text-btn">Back</button>
 
       <p id="setup-message" class="message" hidden></p>
@@ -143,8 +143,6 @@
       <span class="mini-stamp env-stamp"><span id="invite-stamp-num">2/4</span></span>
     </button>
 
-    <p id="invite-message" class="instructions"></p>
-    <button id="take-btn" class="btn btn-big">Open it</button>
   </section>
 
 
@@ -218,11 +216,15 @@
             <!-- The postage stamp in the top-right corner, with the same
                  perforated edge as the stamp frames in the book.
                  script.js writes the "1/4" into #section-label. -->
-            <div class="post-stamp" id="post-stamp">
-              <div class="post-stamp-face">
-                <span class="post-stamp-word">Section</span>
-                <span class="post-stamp-num" id="section-label">1/4</span>
-                <span class="post-stamp-word">Add &amp; pass on</span>
+            <!-- the holder draws a thin black line around the stamp's
+                 perforated edge, so it shows against the white card -->
+            <div class="post-stamp-holder">
+              <div class="post-stamp" id="post-stamp">
+                <div class="post-stamp-face">
+                  <span class="post-stamp-word">Section</span>
+                  <span class="post-stamp-num" id="section-label">1/4</span>
+                  <span class="post-stamp-word">Add &amp; pass on</span>
+                </div>
               </div>
             </div>
             <!-- the postmark that lands on the stamp when you pass it on -->
@@ -321,15 +323,14 @@
        All sections stacked; download or play again.
        ========================================================= -->
   <section id="reveal-screen" class="screen" hidden>
-    <p class="kicker">Delivered. Unfold it</p>
     <div class="airmail reveal-card">
       <!-- script.js fills this with one panel per section -->
       <div class="card-inner" id="corpse"></div>
     </div>
 
     <div class="actions">
-      <button id="download-btn" class="btn btn-big">Download PNG</button>
-      <button id="again-btn" class="btn">Play again</button>
+      <button id="download-btn" class="stamp-btn download-stamp" aria-label="Download"><img src="download.png" alt=""></button>
+      <button id="again-btn" class="btn btn-big btn-bare">Play again</button>
     </div>
   </section>
 

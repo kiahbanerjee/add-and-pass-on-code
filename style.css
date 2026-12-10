@@ -92,20 +92,14 @@ body {
 
 
 /* -------------------------------------------------------------
-   3. AIRMAIL BORDER
-   Hard-edged diagonal stripes: black, white, black, white.
-   (Colour stops share positions, so there is no blending.)
+   3. CARD BORDER (used around the finished chain)
+   A plain solid black line. (It used to be airmail stripes.)
    ------------------------------------------------------------- */
 .airmail {
-  padding: 7px;               /* how thick the striped border is */
-  background: repeating-linear-gradient(
-    -45deg,
-    var(--ink)  0   9px,        /* black stripe (0 → 9px) */
-    var(--card) 9px 20px        /* white gap (9px → 20px = 11px wide) */
-  );
+  border: 1.5px solid var(--ink);
 }
 
-/* The plain paper inside the stripes */
+/* The plain paper inside the border */
 .card-inner {
   background: var(--card);
   padding: 16px;
@@ -157,6 +151,12 @@ body {
   background: var(--card);
   color: var(--ink);
   border: 1.5px solid var(--ink);
+}
+/* Big button with no box: just the text (Play again) */
+.btn-big.btn-bare {
+  background: none;
+  color: var(--ink);
+  border-color: transparent;     /* keeps the same size as the boxed ones */
 }
 /* Hint text inside empty fields: black, not the browser's grey */
 ::placeholder {
@@ -284,6 +284,15 @@ button:focus-visible {
 .stamp-btn:disabled {
   cursor: wait;
 }
+/* The Start and Download stamps are wider than they are tall, so they're sized by width */
+.start-stamp img,
+.download-stamp img {
+  width: 150px;
+}
+.download-stamp {
+  position: relative;
+  left: 20px;                  /* nudged a little to the right */
+}
 
 /* Buttons and join box below the title */
 .start-body {
@@ -347,12 +356,24 @@ body::before {
           mask-composite: add;
 }
 
-/* The stamp in the corner of the postcard */
-.post-stamp {
+/* The stamp in the corner of the postcard. The holder places it and
+   outlines its perforated edge: four hard 1px copies of the stamp's
+   shape, nudged up, down, left and right (no blur, so it's a crisp
+   line, not a shadow). It has to be on the holder, not the stamp,
+   because the outline must be drawn after the holes are punched. */
+.post-stamp-holder {
   position: absolute;
   top: 12px;
   right: 14px;
   z-index: 2;
+  pointer-events: none;        /* clicks go through to the canvas */
+  filter:
+    drop-shadow(1px 0 0 var(--ink))
+    drop-shadow(-1px 0 0 var(--ink))
+    drop-shadow(0 1px 0 var(--ink))
+    drop-shadow(0 -1px 0 var(--ink));
+}
+.post-stamp {
   width: 80px;                 /* multiples of --step keep the holes even */
   height: 100px;
   padding: 6px;                /* the perforated paper edge */
@@ -656,7 +677,6 @@ canvas {
   left: 10px;
   z-index: 2;
   padding: 4px 7px;
-  background: var(--card);
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.12em;
@@ -697,7 +717,9 @@ canvas {
   gap: 10px;
 }
 .addr-field .addr-label {
-  width: 3em;
+  width: 4em;                  /* wide enough for FROM */
+  text-align: right;           /* FROM and TO end in the same place */
+  margin-right: 8px;           /* a little extra space before the name */
 }
 /* Address fields: a dotted line to write on, not a box.
    (.field.addr-input beats the plain .field rule further down.) */
@@ -741,7 +763,7 @@ canvas {
   text-align: left;
   perspective: 900px;
 }
-.envelope-big { cursor: pointer; transform: rotate(2deg); }   /* tilted a little to the right */
+.envelope-big { --w: 560px; cursor: pointer; transform: rotate(2deg); }   /* tilted a little to the right */
 .envelope-big:hover .env-flap { transform: rotateX(-14deg); }   /* the flap lifts a little */
 
 .env-back,
@@ -804,7 +826,7 @@ canvas {
   z-index: -1;
 }
 .envelope.is-open .env-card {
-  transform: translateY(-62%);
+  transform: translateY(-32%);
 }
 
 /* FROM / TO written on the front, on two dashed lines */
@@ -820,11 +842,11 @@ canvas {
 .addr-row {
   display: flex;
   align-items: baseline;
-  gap: 10px;
+  gap: 16px;
   border-bottom: 1.5px dashed var(--ink);
   padding-bottom: 3px;
 }
-.addr-row .addr-label { width: 3em; flex: none; }
+.addr-row .addr-label { width: 4em; flex: none; text-align: right; margin-right: 8px; }   /* wide enough for FROM; right-aligned so FROM and TO end in the same place */
 .addr-value {
   font-family: var(--font-large);
   font-size: clamp(14px, 2.4vw, 18px);
@@ -926,7 +948,7 @@ canvas {
   line-height: 0;
   position: absolute;
   right: -40px;
-  top: 30px;
+  top: 0px;                    /* moved up a bit */
   z-index: 2;
   pointer-events: none;
 }
@@ -1046,27 +1068,24 @@ canvas {
 /* One panel per section */
 .panel {
   position: relative;
-  transform-origin: top center;
-  /* "both" keeps it folded until its delay is over */
-  animation: unfold 0.8s ease-out both;
+}
+/* Each panel sits in a row, with its postmark beside it */
+.panel-row {
+  position: relative;
 }
 /* Perforation line between sections */
-.panel + .panel {
+.panel-row + .panel-row .panel {
   border-top: 2px dashed var(--ink);
 }
 /* the sender's postmark, on the right of each fold */
-.panel .postmark {
+.panel-row .postmark {
   position: absolute;
   right: 10px;
   top: -26px;
   width: 120px;
   z-index: 2;
 }
-.panel:first-child .postmark { top: 6px; }
-@keyframes unfold {
-  from { transform: perspective(1400px) rotateX(-90deg); opacity: 0; }
-  to   { transform: none; opacity: 1; }
-}
+.panel-row:first-child .postmark { top: 6px; }
 
 .actions {
   display: flex;
@@ -1163,7 +1182,7 @@ h2 {
   }
   .tool-group { border-bottom: none; padding-bottom: 0; }
   .postcard { --tilt: -0.6deg; }
-  .transit-stamp { right: -8px; top: 34px; }
+  .transit-stamp { right: -8px; top: 4px; }
 }
 /* People who turn off animations in their system settings
    get everything without the movement. */

@@ -7,7 +7,7 @@
      saved as an "item" in the `items` list.
    - The canvas is redrawn from that list whenever something
      changes. That makes Undo easy (remove the last item) and lets
-     images be moved/resized after they are placed.
+     images be moved, resized and rotated after they are placed.
    - Multiplayer: the game lives in Firebase (see db.js). The page
      address says which game: index.html?game=ADD-7K2P
    - "Pass on" compresses the canvas into a small JPEG and saves it
@@ -75,8 +75,9 @@ let colour = PALETTE[0];   // start with black
 
 let activeStroke = null;   // the stroke being drawn right now
 let selected = null;       // the image currently selected for moving
-let dragMode = null;       // 'move' | 'resize' | null
+let dragMode = null;       // 'move' | 'resize' | 'rotate' | null
 let dragOffset = { x: 0, y: 0 };
+let dragAnchor = { x: 0, y: 0 };   // the corner that stays put while resizing
 
 let stopWatching = null;   // turns off live updates on the transit screen
 let justPassed = false;    // true right after this person clicks "Pass on"
@@ -265,17 +266,32 @@ function render(showHandles = true) {
   // everything the player added, oldest first
   items.forEach((item) => drawItem(ctx, item));
 
-  // dashed box + corner handle around the selected image
+  // dashed box + handles around the selected image:
+  // a square in the bottom-right corner to resize it, and a circle
+  // on a short stick above it to rotate it
   if (showHandles && tool === 'image' && selected) {
     const hs = handleSize();
+    const { w, h } = selected;
     ctx.save();
+    // draw in the image's own turned position
+    ctx.translate(selected.x + w / 2, selected.y + h / 2);
+    ctx.rotate(selected.angle || 0);
     ctx.strokeStyle = INK;
     ctx.lineWidth = 2;
     ctx.setLineDash([10, 8]);
-    ctx.strokeRect(selected.x, selected.y, selected.w, selected.h);
+    ctx.strokeRect(-w / 2, -h / 2, w, h);
     ctx.setLineDash([]);
     ctx.fillStyle = INK;
-    ctx.fillRect(selected.x + selected.w - hs / 2, selected.y + selected.h - hs / 2, hs, hs);
+    ctx.fillRect(w / 2 - hs / 2, h / 2 - hs / 2, hs, hs);          // resize square
+    ctx.beginPath();                                                // rotate stick
+    ctx.moveTo(0, -h / 2);
+    ctx.lineTo(0, -h / 2 - rotateReach());
+    ctx.stroke();
+    ctx.beginPath();                                                // rotate circle
+    ctx.arc(0, -h / 2 - rotateReach(), hs / 2, 0, Math.PI * 2);
+    ctx.fillStyle = CARD;
+    ctx.fill();
+    ctx.stroke();
     ctx.restore();
   }
 }
@@ -303,7 +319,12 @@ function drawItem(c, item) {
   }
 
   if (item.type === 'image') {
-    c.drawImage(item.img, item.x, item.y, item.w, item.h);
+    // turn the canvas around the image's centre, draw it, turn back
+    c.save();
+    c.translate(item.x + item.w / 2, item.y + item.h / 2);
+    c.rotate(item.angle || 0);
+    c.drawImage(item.img, -item.w / 2, -item.h / 2, item.w, item.h);
+    c.restore();
   }
 }
 
@@ -362,8 +383,12 @@ canvas.addEventListener('pointerdown', (e) => {
   }
 
   else if (tool === 'image') {
-    if (selected && isOnHandle(p, selected)) {
+    if (selected && isOnRotateHandle(p, selected)) {
+      dragMode = 'rotate';
+    } else if (selected && isOnHandle(p, selected)) {
       dragMode = 'resize';
+      // the top-left corner stays put while resizing; remember where it is
+      dragAnchor = toWorld(selected, -selected.w / 2, -selected.h / 2);
     } else {
       selected = imageAt(p);
       if (selected) {
@@ -385,6 +410,17 @@ canvas.addEventListener('click', (e) => {
 canvas.addEventListener('pointermove', (e) => {
   const p = toCanvasPoint(e);
 
+  // with an image selected, the cursor shows what a drag would do
+  if (tool === 'image') {
+    if (dragMode === 'rotate' || (!dragMode && selected && isOnRotateHandle(p, selected))) {
+      canvas.style.cursor = ROTATE_CURSOR;
+    } else if (dragMode === 'resize' || (!dragMode && selected && isOnHandle(p, selected))) {
+      canvas.style.cursor = 'nwse-resize';
+    } else {
+      canvas.style.cursor = 'move';
+    }
+  }
+
   if (activeStroke) {
     activeStroke.points.push(p);
     render();
@@ -397,10 +433,30 @@ canvas.addEventListener('pointermove', (e) => {
   }
 
   if (dragMode === 'resize') {
-    // keep the image's proportions while resizing
-    const newW = Math.max(40, p.x - selected.x);
-    selected.w = newW;
-    selected.h = newW / selected.ratio;
+    // how far the pointer is from the fixed corner, measured along
+    // the image's own (turned) edge. Keep the image's proportions.
+    const a = selected.angle || 0;
+    const along = (p.x - dragAnchor.x) * Math.cos(a) + (p.y - dragAnchor.y) * Math.sin(a);
+    selected.w = Math.max(40, along);
+    selected.h = selected.w / selected.ratio;
+    // put the image back so its top-left corner is still on the anchor
+    const cx = dragAnchor.x + (selected.w / 2) * Math.cos(a) - (selected.h / 2) * Math.sin(a);
+    const cy = dragAnchor.y + (selected.w / 2) * Math.sin(a) + (selected.h / 2) * Math.cos(a);
+    selected.x = cx - selected.w / 2;
+    selected.y = cy - selected.h / 2;
+    render();
+  }
+
+  if (dragMode === 'rotate') {
+    // point the top of the image at the pointer
+    const cx = selected.x + selected.w / 2;
+    const cy = selected.y + selected.h / 2;
+    let angle = Math.atan2(p.y - cy, p.x - cx) + Math.PI / 2;
+    // snap to straight when it's within 4 degrees of it
+    const step = Math.PI / 2;
+    const nearest = Math.round(angle / step) * step;
+    if (Math.abs(angle - nearest) < 4 * Math.PI / 180) angle = nearest;
+    selected.angle = angle;
     render();
   }
 });
@@ -413,15 +469,43 @@ function endPointer() {
 canvas.addEventListener('pointerup', endPointer);
 canvas.addEventListener('pointercancel', endPointer);
 
+// A point on the canvas, as seen from an image: measured from the
+// image's centre, along its own (possibly turned) edges
+function toLocal(p, img) {
+  const a = img.angle || 0;
+  const dx = p.x - (img.x + img.w / 2);
+  const dy = p.y - (img.y + img.h / 2);
+  return {
+    x:  dx * Math.cos(a) + dy * Math.sin(a),
+    y: -dx * Math.sin(a) + dy * Math.cos(a),
+  };
+}
+// The opposite: a point measured from the image's centre → canvas
+function toWorld(img, lx, ly) {
+  const a = img.angle || 0;
+  return {
+    x: img.x + img.w / 2 + lx * Math.cos(a) - ly * Math.sin(a),
+    y: img.y + img.h / 2 + lx * Math.sin(a) + ly * Math.cos(a),
+  };
+}
+
+// A curved-arrow cursor for rotating. Browsers don't have one built
+// in, so it's a tiny SVG drawing (white outline so it shows on black).
+// "12 12" is the cursor's hot spot (its centre); "grab" is the backup.
+const ROTATE_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">' +
+  '<g fill="none" stroke-linecap="round" stroke-linejoin="round">' +
+  '<path d="M19 12a7 7 0 1 1-2.05-4.95M19 4v4h-4" stroke="#fff" stroke-width="4"/>' +
+  '<path d="M19 12a7 7 0 1 1-2.05-4.95M19 4v4h-4" stroke="#000" stroke-width="2"/>' +
+  '</g></svg>')}") 12 12, grab`;
+
 // Find the top-most image under a point (newest is on top)
 function imageAt(p) {
   for (let i = items.length - 1; i >= 0; i--) {
     const it = items[i];
-    if (it.type === 'image' &&
-        p.x >= it.x && p.x <= it.x + it.w &&
-        p.y >= it.y && p.y <= it.y + it.h) {
-      return it;
-    }
+    if (it.type !== 'image') continue;
+    const l = toLocal(p, it);
+    if (Math.abs(l.x) <= it.w / 2 && Math.abs(l.y) <= it.h / 2) return it;
   }
   return null;
 }
@@ -429,8 +513,22 @@ function imageAt(p) {
 // Is the point on the bottom-right resize handle?
 function isOnHandle(p, img) {
   const reach = handleSize();
-  return Math.abs(p.x - (img.x + img.w)) < reach &&
-         Math.abs(p.y - (img.y + img.h)) < reach;
+  const l = toLocal(p, img);
+  return Math.abs(l.x - img.w / 2) < reach &&
+         Math.abs(l.y - img.h / 2) < reach;
+}
+
+// How far above the image the rotate circle sits
+function rotateReach() {
+  return handleSize() * 2;
+}
+
+// Is the point on the rotate circle above the image?
+function isOnRotateHandle(p, img) {
+  const reach = handleSize();
+  const l = toLocal(p, img);
+  return Math.abs(l.x) < reach &&
+         Math.abs(l.y - (-img.h / 2 - rotateReach())) < reach;
 }
 
 
@@ -493,7 +591,7 @@ fileInput.addEventListener('change', () => {
     let h = w / ratio;
     if (h > H * 0.6) { h = H * 0.6; w = h * ratio; }
 
-    const item = { type: 'image', img, ratio, w, h, x: (W - w) / 2, y: (H - h) / 2 };
+    const item = { type: 'image', img, ratio, w, h, x: (W - w) / 2, y: (H - h) / 2, angle: 0 };
     items.push(item);
     selected = item;
     // switch to "image mode" so it can be dragged and resized straight
@@ -697,7 +795,6 @@ function showInvite(g) {
   game = g;
   const n = g.sections.length + 1;
   const last = g.sections[g.sections.length - 1];      // who sent it (none on section 1)
-  const time = LOCK_MINUTES >= 60 ? `${LOCK_MINUTES / 60} hours` : `${LOCK_MINUTES} minutes`;
 
   $('invite-from').textContent = last ? last.name : 'The chain';
   $('invite-to').textContent = (last && last.to) ? last.to : 'You';
@@ -708,30 +805,25 @@ function showInvite(g) {
     ? postmarkSVG(last.name, last.date, false)
     : '<span class="env-circle"></span>';
 
-  $('invite-message').textContent =
-    `Section ${n} of ${g.totalSections}. Open it and the card is yours for ${time}.`;
   setTracking(g, 'AWAITING NEXT SENDER');
   $('envelope-btn').classList.remove('is-open');
   showScreen(inviteScreen);
 }
 
-// Open the envelope (the envelope itself or the button), then take the turn
+// Click the envelope to open it, then take the turn
 let opening = false;
 async function openEnvelope() {
   if (opening) return;
   opening = true;
-  $('take-btn').disabled = true;
   $('envelope-btn').classList.add('is-open');   // flap opens, card slides up (style.css)
   await wait(1150);
   await takeTurn();
   opening = false;
 }
-$('take-btn').addEventListener('click', openEnvelope);
 $('envelope-btn').addEventListener('click', openEnvelope);
 
 // Try to lock the section for this person
 async function takeTurn() {
-  $('take-btn').disabled = true;
   try {
     const { outcome, game: g } = await openTurn(gameCode, playerId, true);
     if (outcome === 'turn')           startSection(g);
@@ -741,8 +833,6 @@ async function takeTurn() {
     console.error(err);
     showMessage('start-message', 'Couldn’t reach the post office. Check your connection and reload');
     showScreen(startScreen);
-  } finally {
-    $('take-btn').disabled = false;
   }
 }
 
@@ -774,7 +864,7 @@ async function startSection(g) {
   showScreen(playScreen);
 }
 
-// --- 10d. Pass on: stamp it, fold it, seal it, send it ---------
+// --- 10d. Pass on: stamp it, send it ------------------------------
 passBtn.addEventListener('click', async () => {
   if (sending) return;
 
@@ -838,14 +928,14 @@ async function postSection(image, name, to) {
   }
 }
 
-// The Pass On animation, step by step (about 3 seconds).
-// The card is moved with the Web Animations API (element.animate),
-// so it can be put back exactly as it was afterwards.
+// The Pass On animation: the postmark lands on the stamp and the
+// card jolts, then (once it's saved) we cut straight to the posted page.
+// (The fold-and-envelope part was taken out for now. The envelope's
+// HTML is still in index.html, unused, in case it comes back.)
 async function sendRitual(name, to) {
   const tilt = `rotate(${cardTilt()}deg)`;
-  const opts = (ms) => ({ duration: calm() ? 1 : ms, easing: 'cubic-bezier(0.4, 0, 0.2, 1)', fill: 'forwards' });
 
-  // 1. the postmark lands on the stamp, and the card jolts
+  // the postmark lands on the stamp, and the card jolts
   $('postmark-slot').innerHTML = postmarkSVG(name, new Date());
   await wait(220);
   postcard.animate([
@@ -854,45 +944,7 @@ async function sendRitual(name, to) {
     { transform: tilt + ' translate(-2px, 0)' },
     { transform: tilt },
   ], { duration: calm() ? 1 : 180 });
-  await wait(600);
-
-  // 2. the card folds down until only the bottom strip shows —
-  //    the part the next person will see
-  await postcard.animate([
-    { transform: tilt, clipPath: 'inset(0 0 0 0)' },
-    { transform: tilt, clipPath: 'inset(84% 0 0 0)' },
-  ], opts(650)).finished;
-
-  // 3. an envelope rises from the bottom of the screen
-  $('send-from').textContent = name;
-  $('send-to').textContent = to || 'The next sender';
-  $('send-postmark').innerHTML = '';
-  const layer = $('send-layer');
-  const env = $('send-envelope');
-  env.classList.remove('is-closed');
-  layer.hidden = false;
-  await env.animate([
-    { transform: 'translateY(120%)' },
-    { transform: 'translateY(0)' },
-  ], opts(500)).finished;
-
-  // 4. the folded card drops into it
-  await postcard.animate([
-    { transform: tilt, clipPath: 'inset(84% 0 0 0)', opacity: 1 },
-    { transform: tilt + ' translateY(45vh) scale(0.7)', clipPath: 'inset(84% 0 0 0)', opacity: 0 },
-  ], opts(550)).finished;
-
-  // 5. the flap closes and the envelope gets its postmark
-  env.classList.add('is-closed');
-  await wait(450);
-  $('send-postmark').innerHTML = postmarkSVG(name, new Date());
-  await wait(450);
-
-  // 6. off it goes
-  await env.animate([
-    { transform: 'translateY(0) rotate(0deg)' },
-    { transform: 'translate(120vw, -8vh) rotate(9deg)' },
-  ], { ...opts(650), easing: 'cubic-bezier(0.5, 0, 0.75, 0)' }).finished;
+  await wait(900);                   // a moment to see the postmark
 }
 
 // Put the card and the envelope back the way they were
@@ -1035,7 +1087,6 @@ async function showReveal(g) {
   finished.forEach((sectionCanvas, i) => {
     const panel = document.createElement('div');
     panel.className = 'panel';
-    panel.style.animationDelay = (i * 0.6) + 's'; // each unfolds after the one above
 
     // label with the contributor's name
     const tag = document.createElement('span');
@@ -1044,12 +1095,32 @@ async function showReveal(g) {
 
     panel.appendChild(tag);
     panel.appendChild(sectionCanvas);
+
+    // Each panel sits in a row with its postmark
+    const row = document.createElement('div');
+    row.className = 'panel-row';
+    row.appendChild(panel);
     // their postmark, pressed over the fold
-    panel.insertAdjacentHTML('beforeend', postmarkSVG(g.sections[i].name, g.sections[i].date, false));
-    corpse.appendChild(panel);
+    row.insertAdjacentHTML('beforeend', postmarkSVG(g.sections[i].name, g.sections[i].date, false));
+    corpse.appendChild(row);
   });
 
   showScreen(revealScreen);
+
+  // The card unfolds: it starts short, with its bottom line just under
+  // the top, and grows taller, showing the sections as the line passes.
+  const card = document.querySelector('.reveal-card');
+  card.getAnimations().forEach((a) => a.cancel());   // start fresh if shown again
+  const fullHeight = card.offsetHeight;              // how tall it ends up
+  const startHeight = fullHeight - corpse.offsetHeight + 32;  // just the border and padding
+  card.style.overflow = 'hidden';                    // hide what's still below the line
+  card.animate([
+    { height: startHeight + 'px' },
+    { height: fullHeight + 'px' },
+  ], {
+    duration: calm() ? 1 : finished.length * 700,   // 0.7 seconds per section
+    easing: 'linear',
+  }).finished.then(() => { card.style.overflow = ''; }).catch(() => {});
 }
 
 
