@@ -780,7 +780,8 @@ canvas {
 }
 .addr-input::placeholder {
   font-family: var(--font-body);
-  font-style: italic;
+  font-style: normal;          /* not italic */
+  font-weight: 300;            /* Helvetica Neue Light, the lightest weight used */
   color: var(--ink);
 }
 
@@ -862,11 +863,11 @@ canvas {
   transition: transform 0.45s ease-in-out;
   z-index: 2;
 }
-/* open: the flap folds back behind the envelope, so the card
-   sliding out passes in front of it */
+/* open: the flap simply disappears (no folding back), and the
+   card slides out */
 .envelope.is-open .env-flap {
-  transform: rotateX(180deg);
-  z-index: -1;
+  visibility: hidden;
+  transition: none;
 }
 .envelope.is-open .env-card {
   transform: translateY(-32%);
@@ -1185,7 +1186,7 @@ canvas {
 
 /* "OR" between "Start a new chain" and the join box */
 .or {
-  margin: 10px 0;              /* space above and below */
+  margin: 2px 0;               /* space above and below: kept tight */
   /* same look as the tracking bar at the top */
   font-family: var(--font-body);
   font-size: 13px;
