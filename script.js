@@ -705,7 +705,7 @@ async function openGame(code) {
       gameCode = null;
       setTracking(null, 'NOT FOUND');
       showScreen(startScreen);
-      showMessage('start-message', `Return to sender: no chain found with the code ${code}`);
+      showMessage('start-message', `Return to sender\nNo chain found with the code ${code}`);
     }
     else if (g.status === 'delivered') showReveal(g);      // finished: show it
     else if (hasPassed(code))          showTransit(g);     // you already added a section
@@ -906,7 +906,7 @@ passBtn.addEventListener('click', async () => {
     console.error(err);
     await ritual.catch(() => {});
     showMessage('play-message', err.message === 'LOST_LOCK'
-      ? 'Return to sender: your 2 hours ran out and someone else took this card, so it wasn’t sent. Sorry!'
+      ? 'Return to sender\nYour 2 hours ran out and someone else took this card, so it wasn’t sent. Sorry!'
       : 'Couldn’t reach the post office, so it wasn’t sent. Check your connection and try again');
   } finally {
     resetSendLayer();

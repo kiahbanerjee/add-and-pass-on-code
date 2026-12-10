@@ -773,9 +773,10 @@ canvas {
   font-family: var(--font-large);
   background: transparent;
 }
+.field.addr-input:focus,
 .field.addr-input:focus-visible {
   outline: none;
-  border-bottom-style: solid;        /* the line goes solid while you write */
+  border-bottom-style: dotted;       /* the line stays dotted while you write */
 }
 .addr-input::placeholder {
   font-family: var(--font-body);
@@ -916,19 +917,18 @@ canvas {
   border-radius: 50%;
 }
 .env-stamp {
-  position: absolute;
-  right: 6%;
+  /* uses the drawing card's stamp (.post-stamp-holder / .post-stamp);
+     this just places it on the envelope and tilts it more */
   top: 6%;
+  right: 6%;
   z-index: 3;
-  --r: 10deg;
-  width: 15%;                  /* a plain tilted stamp, covering the flap line */
-  height: 32%;
-  font-size: 16px;
-  background: var(--card);
-  border: 2px solid var(--ink);
-  -webkit-mask: none;          /* no perforated edge, just a clean rectangle */
-          mask: none;
-  box-shadow: none;
+}
+.env-stamp .post-stamp {
+  display: block;              /* spans inside a button need this to have a size */
+  transform: rotate(10deg);
+}
+.env-stamp .post-stamp-face {
+  display: flex;
 }
 
 /* The envelope that appears when you press PASS ON */
@@ -1209,6 +1209,12 @@ canvas {
   color: var(--ink);
   text-align: center;
   max-width: 34em;
+  white-space: pre-line;        /* a \n in the message starts a new line */
+}
+
+/* the error on the start page sits a bit lower, away from the code box */
+#start-message {
+  margin-top: 36px;
 }
 
 h2 {
