@@ -675,7 +675,7 @@ function compressCanvas(source, maxSize) {
 
 // --- 10e. In transit: waiting for others -----------------------
 function showTransit(g) {
-  $('share-link').value = shareLink();
+  $('share-code').textContent = gameCode;
   updateTransit(g);
   showScreen(transitScreen);
 
@@ -700,35 +700,39 @@ function updateTransit(g) {
   let message;
 
   if (justPassed) {
-    message = 'Send this link to the next person.';
+    message = 'Send the next person this code or link'
   } else if (hasPassed(gameCode)) {
     message = busy
       ? `You’ve added your section. Someone is working on section ${n} right now.`
-      : `You’ve added your section. Section ${n} of ${g.totalSections} is waiting for its next sender. Send them this link.`;
+      : `You’ve added your section. Section ${n} of ${g.totalSections} is waiting for its next sender. Send them this code or link`;
   } else if (busy) {
     message = `Someone is adding section ${n} right now. Check back after ${clockTime(g.lockedUntil)}, or wait here: this page updates by itself.`;
   } else {
     message = `Section ${n} is free now. Reload this page to take it.`;
   }
 
-  // just passed on → "Passed on." text; otherwise → the IN TRANSIT stamp
-  $('transit-heading').hidden = !justPassed;
-  $('transit-stamp').hidden = justPassed;
+  // just passed on → the PASSED ON stamp; otherwise → the IN TRANSIT stamp
+  // (%20 is how a space is written in a file name in a web address)
+  const stampImg = $('transit-stamp-img');
+  stampImg.src = justPassed ? 'PASSED%20ON.png' : 'IN%20TRANSIT.png';
+  stampImg.alt = justPassed ? 'Passed on' : 'In transit';
   $('transit-message').textContent = message;
   setTracking(g, busy ? 'WITH A SENDER' : 'AWAITING NEXT SENDER');
 }
 
 // Copy + share buttons
-$('copy-btn').addEventListener('click', async () => {
+// Copy some text, then show "Copied ✓" on the button for 2 seconds
+async function copyText(button, text, label) {
   try {
-    await navigator.clipboard.writeText(shareLink());
-    $('copy-btn').textContent = 'Copied ✓';
+    await navigator.clipboard.writeText(text);
+    button.textContent = 'Copied ✓';
   } catch {
-    $('share-link').select();   // fallback: select it so it can be copied by hand
-    $('copy-btn').textContent = 'Press ⌘C / Ctrl+C';
+    button.textContent = 'Couldn’t copy';   // e.g. an old browser
   }
-  setTimeout(() => { $('copy-btn').textContent = 'Copy link'; }, 2000);
-});
+  setTimeout(() => { button.textContent = label; }, 2000);
+}
+$('copy-code-btn').addEventListener('click', () => copyText($('copy-code-btn'), gameCode, 'Copy code'));
+$('copy-btn').addEventListener('click', () => copyText($('copy-btn'), shareLink(), 'Copy link'));
 
 // The Share button only appears on devices that support sharing (mostly phones)
 if (navigator.share) $('share-btn').hidden = false;

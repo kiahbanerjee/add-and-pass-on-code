@@ -218,16 +218,19 @@
   <section id="transit-screen" class="screen" hidden>
     <div class="transit-card">
       <div class="card-inner">
-        <!-- "In transit" stamp image (shown while waiting) -->
-        <h2 id="transit-stamp" class="transit-stamp">
-          <img src="IN%20TRANSIT.png" alt="In transit">
+        <!-- Stamp image: "PASSED ON" right after you pass on,
+             "IN TRANSIT" the rest of the time (script.js swaps it) -->
+        <h2 class="transit-stamp">
+          <img id="transit-stamp-img" src="IN%20TRANSIT.png" alt="In transit">
         </h2>
-        <!-- text heading (shown right after you pass on) -->
-        <h2 id="transit-heading" hidden>Passed on.</h2>
         <p id="transit-message" class="instructions"></p>
 
+        <!-- The chain's code, shown big -->
+        <p id="share-code" class="share-code">ADD-7K2P</p>
+
+        <!-- Send it on: copy the code, copy the link, or share (phones) -->
         <div class="link-row">
-          <input type="text" id="share-link" class="field" readonly>
+          <button id="copy-code-btn" class="btn">Copy code</button>
           <button id="copy-btn" class="btn">Copy link</button>
           <button id="share-btn" class="btn" hidden>Share</button>
         </div>

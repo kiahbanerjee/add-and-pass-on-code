@@ -568,8 +568,12 @@ h2 {
   margin: 0 0 12px;
   font-size: clamp(28px, 5vw, 40px);
 }
-#share-link {
-  flex: 1 1 16em;
-  min-width: 0;
-  font-size: 16px;
+/* The chain's code on the transit screen, e.g. ADD-7K2P */
+.share-code {
+  margin: 0 0 20px;
+  font-family: var(--font-large);
+  font-weight: 700;
+  font-size: 34px;
+  letter-spacing: 0.08em;
+  user-select: all;            /* one click selects the whole code */
 }
